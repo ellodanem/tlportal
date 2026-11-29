@@ -6302,3 +6302,15 @@ Local, append-only log of **git commits** and **pushes** for Track Lucia / TL Po
 - Hook runs before upload; if the push fails, this entry still exists (edit or add a follow-up note).
 - Pushed `7684244..d623184` to origin/main.
 
+
+### 2026-11-28 12:09 UTC — commit `348c1d6`
+
+- feat(billing): sync Stripe email and phone when a customer is saved
+- Agent notes: Customer profile Save copies email, phone, and name onto an existing Stripe customer. It does not create Stripe customers. TL Portal still saves if Stripe is down. Open Checkout links keep the old email until canceled.
+
+
+### 2026-11-28 12:09 UTC — pre-push (`main` → origin) @ `348c1d6`
+
+- Hook runs before upload; if the push fails, this entry still exists (edit or add a follow-up note).
+- Pushed `d623184..348c1d6` to origin/main.
+

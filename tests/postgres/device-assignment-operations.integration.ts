@@ -140,7 +140,7 @@ test("legacy asset loss ends the installation, writes the device off and ends it
 
 test("canonical asset loss ends the billing item and the installation in one transaction", async () => {
   const row = await fixture("canonical-loss");
-  const subscription = await createDraftCanonicalSubscription({ customerId: row.customer.id, name: "Lost vessel", billingIntervalMonths: 1, collectionMethod: "manual_invoice", currency: "XCD", defaultAgreedAmountPerCycle: "25.00", commercialStartDate: "2026-10-01", billingAnchorDate: "2026-10-01", nextBillingDate: "2026-11-01", items: [{ label: "Boat", serviceActivatedDate: "2026-10-01", serviceAssignmentId: row.assignment.id }] });
+  const subscription = await createDraftCanonicalSubscription({ customerId: row.customer.id, name: "Lost vessel", billingIntervalMonths: 1, collectionMethod: "manual_invoice", currency: "XCD", defaultAgreedAmountPerCycle: "25.00", commercialStartDate: "2026-10-01", billingAnchorDate: "2026-10-01", nextBillingDate: "2026-11-01", items: [{ label: "Boat", serviceActivatedDate: "2026-10-01", billingEffectiveFrom: "2026-10-01", serviceAssignmentId: row.assignment.id }] });
   const itemId = subscription.items[0].id;
   await assert.rejects(() => recordLegacyAssetLoss({ assignmentId: row.assignment.id, lossDate: "2026-10-20", reason: "sank" }), /canonical subscription/);
   await recordCanonicalAssetLoss({ subscriptionId: subscription.id, subscriptionItemId: itemId, assignmentId: row.assignment.id, lossDate: "2026-10-20", reason: "sank", actorUserId: "test-staff" });
@@ -153,7 +153,7 @@ test("canonical asset loss ends the billing item and the installation in one tra
   assert.equal(assignment.status, "cancelled");
   assert.equal(device.status, "lost");
   assert.equal(device.simCardId, null);
-  // A loss date before the installation started must roll the billing end back with it.
+  // A loss date before the installation started is refused; billing and the tracker stay untouched.
   const early = await fixture("canonical-loss-early");
   const earlySub = await createDraftCanonicalSubscription({ customerId: early.customer.id, name: "Early loss", billingIntervalMonths: 1, collectionMethod: "manual_invoice", currency: "XCD", defaultAgreedAmountPerCycle: "25.00", commercialStartDate: "2026-10-01", billingAnchorDate: "2026-10-01", nextBillingDate: "2026-11-01", items: [{ label: "Boat", serviceActivatedDate: "2026-10-01", serviceAssignmentId: early.assignment.id }] });
   await assert.rejects(() => recordCanonicalAssetLoss({ subscriptionId: earlySub.id, subscriptionItemId: earlySub.items[0].id, assignmentId: early.assignment.id, lossDate: "2026-09-15", reason: "stolen" }));

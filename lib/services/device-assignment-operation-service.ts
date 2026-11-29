@@ -139,9 +139,9 @@ export async function replaceDeviceForExistingAssignment(input: {
       });
     }
 
-    await tx.device.update({ where: { id: replacement.id }, data: { status: "assigned", simCardId: nextSimId } });
-    // keep_replacement is a straight swap: each tracker keeps the SIM physically inside it, so the
-    // old device's SIM link is left alone. Other dispositions move/replace the SIM, so the old device is cleared.
+    // Device.simCardId is unique and PostgreSQL checks it per statement, not at commit.
+    // Unlink the old tracker first whenever the SIM is moving, then assign it to the replacement.
+    // keep_replacement is a straight swap: each tracker keeps the SIM physically inside it.
     const oldSimLink = input.simDisposition === "keep_replacement" ? {} : { simCardId: null };
     await tx.device.update({
       where: { id: current.deviceId },
@@ -151,6 +151,7 @@ export async function replaceDeviceForExistingAssignment(input: {
           ? { status: "returned", condition: "faulty", ...oldSimLink }
           : { status: "in_stock", ...oldSimLink },
     });
+    await tx.device.update({ where: { id: replacement.id }, data: { status: "assigned", simCardId: nextSimId } });
     await tx.operationalEvent.create({
       data: {
         category: "assignment.hardware_replaced",
