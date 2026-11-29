@@ -140,10 +140,9 @@ export async function cleanupIntegrationFixtures(): Promise<{ deletedCustomers: 
     where: { customerId: { in: ids } },
     data: { initialInvoiceId: null },
   });
-  await prisma.canonicalManualPilotActivation.updateMany({
-    where: { customerId: { in: ids } },
-    data: { sourceInvoiceId: null, canonicalScheduleId: null, legacyScheduleId: null },
-  });
+  // Delete before invoices/schedules: source FKs are RESTRICT, and nulling both
+  // source columns violates CanonicalManualPilotActivation_source_exactly_one.
+  await prisma.canonicalManualPilotActivation.deleteMany({ where: { customerId: { in: ids } } });
 
   if (invoiceIds.length) {
     await prisma.invoiceMigrationClassificationAudit.deleteMany({ where: { invoiceId: { in: invoiceIds } } });

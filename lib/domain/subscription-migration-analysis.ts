@@ -1,4 +1,5 @@
 import { isSupportedSubscriptionIntervalMonths } from "./canonical-subscription";
+import { addMonthsClamped } from "./subscription-proration";
 
 export type MigrationReviewStatus =
   | "ready_for_review"
@@ -318,6 +319,16 @@ function scheduleLifecycle(status: LegacyRecurringSchedule["status"]): Subscript
   if (status === "active") return "active";
   if (status === "paused") return "paused";
   return "ended";
+}
+
+/** One interval before next issue — the current unpaid period start. */
+function scheduleBillingAnchorDate(nextIssueDate: string, intervalMonths: number): string | null {
+  if (!isSupportedSubscriptionIntervalMonths(intervalMonths)) return null;
+  try {
+    return addMonthsClamped(nextIssueDate.slice(0, 10), -intervalMonths);
+  } catch {
+    return null;
+  }
 }
 
 function sorted<T extends { id: string }>(values: T[]): T[] {
@@ -651,7 +662,7 @@ function scheduleSeed(
       lifecycleStatus: scheduleLifecycle(schedule.status),
       billingIntervalMonths: schedule.intervalMonths,
       currency: schedule.currency.toUpperCase(),
-      billingAnchorDate: null,
+      billingAnchorDate: scheduleBillingAnchorDate(schedule.nextIssueDate, schedule.intervalMonths),
       nextBillingDate: schedule.nextIssueDate,
       sourceQuantity: quantity || null,
       sourceCycleAmount: cycleAmount,

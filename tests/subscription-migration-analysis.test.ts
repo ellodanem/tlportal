@@ -178,6 +178,7 @@ test("5: manual schedule preserves its snapshotted line total", () => {
   const proposal = analyzeSubscriptionMigration(input).customers[0].proposals[0];
   assert.equal(proposal.collectionMethod, "manual_invoice");
   assert.equal(proposal.proposedCycleAmount, "25.00");
+  assert.equal(proposal.billingAnchorDate, "2026-10-15");
   assert.equal(proposal.reviewStatus, "ready_for_review");
 });
 

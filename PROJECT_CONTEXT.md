@@ -6314,3 +6314,15 @@ Local, append-only log of **git commits** and **pushes** for Track Lucia / TL Po
 - Hook runs before upload; if the push fails, this entry still exists (edit or add a follow-up note).
 - Pushed `d623184..348c1d6` to origin/main.
 
+
+### 2026-11-29 11:48 UTC — commit `92ac7a3`
+
+- fix(ci): make PostgreSQL foundation validation pass
+- Agent notes: Hardware replacement unlinks the old tracker SIM before assigning it so PostgreSQL unique `Device.simCardId` holds. Asset-loss fixture now bills from 2026-10-01. Collection term-retarget keeps fold-up prices without `<details>`. Checkout/setup-node bumped off Node 20. Postgres suite not run here (no local Docker).
+
+
+### 2026-11-29 11:48 UTC — pre-push (`main` → origin) @ `92ac7a3`
+
+- Hook runs before upload; if the push fails, this entry still exists (edit or add a follow-up note).
+- Pushed `348c1d6..92ac7a3` to origin/main.
+

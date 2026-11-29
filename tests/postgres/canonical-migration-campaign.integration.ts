@@ -13,6 +13,7 @@ import {
   getCanonicalMigrationCampaignDetail,
   getCanonicalMigrationProposalReview,
 } from "../../lib/services/canonical-migration-campaign-service";
+import { ensureSubscriptionCatalogRows } from "../../lib/subscription-options/ensure-catalog";
 import { assertLocalPostgres, cleanupIntegrationFixtures } from "./integration-db";
 
 assertLocalPostgres();
@@ -238,6 +239,8 @@ test("campaign: owner-reviewed manual migration creates one shadow and preserves
 });
 
 test("automatic manual migration promotes one complete schedule without issuing an invoice", async () => {
+  await cleanupIntegrationFixtures();
+  await ensureSubscriptionCatalogRows();
   const input = await fixture("campaign-automatic-manual");
   const beforeInvoices = await prisma.invoice.count({ where: { customerId: input.customer.id } });
   const previousCampaignExecution = process.env.CANONICAL_MIGRATION_CAMPAIGN_EXECUTION_ENABLED;
