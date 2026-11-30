@@ -6374,3 +6374,15 @@ Local, append-only log of **git commits** and **pushes** for Track Lucia / TL Po
 - Hook runs before upload; if the push fails, this entry still exists (edit or add a follow-up note).
 - Pushed `5690be2..5b5ea98` to origin/main.
 
+
+### 2026-11-30 22:25 UTC — commit `5b46101`
+
+- fix(devices): keep internal, demo, and personal units out of assignment
+- Agent notes: Internal demo, field-test, and personal devices are no longer “ready to assign”, are omitted from stock/replacement pickers, and assignment/replacement/onboarding actions reject them. Existing customer assignments can be unassigned; reclassify to Production first to put a unit into the customer fleet.
+
+
+### 2026-11-30 22:25 UTC — pre-push (`main` → origin) @ `5b46101`
+
+- Hook runs before upload; if the push fails, this entry still exists (edit or add a follow-up note).
+- Pushed `5b5ea98..5b46101` to origin/main.
+

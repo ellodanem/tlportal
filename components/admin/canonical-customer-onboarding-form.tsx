@@ -357,7 +357,7 @@ export function CanonicalCustomerOnboardingForm({
           <button type="button" onClick={() => { setServices((current) => [...current, emptyService(nextKey, current.at(-1)?.amount || planPrice(interval))]); setNextKey((value) => value + 1); }} className="min-h-11 rounded-lg border border-emerald-300 px-4 py-2 text-sm font-semibold text-emerald-800 dark:border-emerald-800 dark:text-emerald-300">Add another service</button>
         </div>
 
-        <label className="mt-4 flex min-h-11 cursor-pointer items-start gap-3 rounded-lg border border-zinc-200 bg-zinc-50 p-3 text-sm dark:border-zinc-700 dark:bg-zinc-950">
+        <label className="mt-4 flex min-h-11 cursor-pointer items-start gap-3 rounded-lg border border-emerald-300 bg-emerald-50/70 p-3 text-sm dark:border-emerald-800 dark:bg-emerald-950/20">
           <input
             type="checkbox"
             checked={startDateLater}

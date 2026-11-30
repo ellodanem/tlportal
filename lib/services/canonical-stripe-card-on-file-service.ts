@@ -501,6 +501,7 @@ export async function completeCardOnFileCheckout(input: {
         collectionHealth: ["past_due", "unpaid"].includes(observedStatus) ? "past_due" : "current",
       },
     });
+    const now = new Date();
     for (const item of current.items) {
       if (!item.serviceActivatedDate || !item.billingEffectiveFrom) {
         fail("INCOMPLETE_ITEM", "Set the service start date before collecting a card.");
