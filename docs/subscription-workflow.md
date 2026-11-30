@@ -19,7 +19,7 @@
 
 | Route | Purpose |
 | --- | --- |
-| `/admin/subscriptions/canonical/new` | Six-step wizard: Customer, Plan, Customize, Hardware, Billing, Review. Saves a **draft**. |
+| `/admin/subscriptions/canonical/new` | Six-step wizard: Customer, Plan, Customize, Hardware, Billing, Review. Saves a **draft**. Customize can omit the start date (“Set start date after install”) so hardware can be assigned before billing dates exist. |
 | `/admin/subscriptions/canonical/[id]` | The single subscription details screen. One primary **Add service** action; everything else under **More** or **Advanced details**. |
 | `/admin/subscriptions/canonical/[id]/add-service` | Three-step contextual add-service flow (service and price, hardware, review). |
 | `/admin/customers/[id]/subscriptions` | Compact list of the customer's subscriptions, each linking to its details screen. |
@@ -28,6 +28,7 @@
 
 ## Safety contract
 
+- A draft may have no commercial start or first renewal until the device is installed. Activation, card collection, and invoicing stay blocked until those dates are set on the subscription.
 - Saving a wizard draft, adding a service, or recording an agreed partial-period charge never creates an
   invoice, charges anyone, calls Stripe, or notifies a customer.
 - Creating the invoice for an agreed charge (`createServiceAdjustmentInvoiceAction`) needs the reviewed preview

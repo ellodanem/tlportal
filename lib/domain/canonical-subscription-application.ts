@@ -131,6 +131,28 @@ export function assertSubscriptionDates(input: {
   return { commercialStartDate, billingAnchorDate, nextBillingDate };
 }
 
+/**
+ * Drafts may omit commercial dates until the device is installed. Start, anchor and first
+ * renewal are a bundle: all three, or none.
+ */
+export function parseOptionalSubscriptionDates(input: {
+  commercialStartDate?: string | null;
+  billingAnchorDate?: string | null;
+  nextBillingDate?: string | null;
+}): { commercialStartDate: Date; billingAnchorDate: Date; nextBillingDate: Date } | null {
+  const commercialStartDate = input.commercialStartDate?.trim() ?? "";
+  const billingAnchorDate = input.billingAnchorDate?.trim() ?? "";
+  const nextBillingDate = input.nextBillingDate?.trim() ?? "";
+  if (!commercialStartDate && !billingAnchorDate && !nextBillingDate) return null;
+  if (!commercialStartDate || !billingAnchorDate || !nextBillingDate) {
+    throw new CanonicalSubscriptionValidationError(
+      "INCOMPLETE_BILLING_DATES",
+      "Start date, billing anchor, and first renewal must all be set together, or all left blank until install.",
+    );
+  }
+  return assertSubscriptionDates({ commercialStartDate, billingAnchorDate, nextBillingDate });
+}
+
 export function recurringEffectiveDateForAddition(input: {
   serviceActivatedDate: string;
   nextRenewalDate: string;

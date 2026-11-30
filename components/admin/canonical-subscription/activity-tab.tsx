@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import { cardClass, cycleUnit, displayDate, displayDateTime, money } from "@/components/admin/canonical-subscription/format";
+import { cardClass, cycleUnit, displayDate, displayDateTime, displayRateEffectiveFrom, money } from "@/components/admin/canonical-subscription/format";
 import type { SubscriptionDetail } from "@/lib/admin/canonical-subscription-page-data";
 import { subscriptionServicePath } from "@/lib/domain/canonical-subscription-navigation";
 import { listOperationalEventsForSubscription } from "@/lib/services/operational-event-service";
@@ -49,7 +49,7 @@ export async function SubscriptionActivityTab({ subscription }: { subscription: 
                 <div className="mt-3 grid gap-5 lg:grid-cols-2">
                   <div>
                     <h4 className="text-xs font-semibold uppercase tracking-wide text-zinc-500">Price history</h4>
-                    {item.rates.length ? <ul className="mt-2 space-y-2 text-sm">{item.rates.map((rate) => <li key={rate.id} className="flex flex-col justify-between gap-1 rounded-lg bg-zinc-50 px-3 py-2 sm:flex-row dark:bg-zinc-950"><span className="font-medium tabular-nums">{money(rate.agreedAmountPerCycle.toString(), rate.currency)} / {cycleUnit(rate.billingIntervalMonths)} · <span className="capitalize">{rate.classification}</span></span><span className="text-zinc-500">{displayDate(rate.effectiveFrom)} to {displayDate(rate.effectiveUntil, "open")}</span></li>)}</ul> : <p className="mt-2 text-sm text-zinc-500">No price history.</p>}
+                    {item.rates.length ? <ul className="mt-2 space-y-2 text-sm">{item.rates.map((rate) => <li key={rate.id} className="flex flex-col justify-between gap-1 rounded-lg bg-zinc-50 px-3 py-2 sm:flex-row dark:bg-zinc-950"><span className="font-medium tabular-nums">{money(rate.agreedAmountPerCycle.toString(), rate.currency)} / {cycleUnit(rate.billingIntervalMonths)} · <span className="capitalize">{rate.classification}</span></span><span className="text-zinc-500">{displayRateEffectiveFrom(rate.effectiveFrom)} to {displayDate(rate.effectiveUntil, "open")}</span></li>)}</ul> : <p className="mt-2 text-sm text-zinc-500">No price history.</p>}
                   </div>
                   <div>
                     <h4 className="text-xs font-semibold uppercase tracking-wide text-zinc-500">Hardware assignments</h4>

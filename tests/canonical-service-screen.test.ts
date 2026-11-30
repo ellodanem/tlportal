@@ -253,7 +253,7 @@ test("service history is compact on the screen and complete on its own route", a
   // The complete route keeps the untouched pricing and assignment records, with effective dates.
   assert.match(history, /Price history/);
   assert.match(history, /Hardware assignments/);
-  assert.match(history, /displayDate\(entry\.effectiveFrom\)/);
+  assert.match(history, /displayRateEffectiveFrom\(entry\.effectiveFrom\)/);
   assert.match(history, /displayDate\(assignment\.startDate/);
   assert.doesNotMatch(history, /<details[\s>]/);
 });

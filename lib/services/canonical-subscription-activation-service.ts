@@ -155,8 +155,8 @@ export async function activateCanonicalManualSubscription(
     if (!promotingMigrationShadow && subscription.lifecycleStatus !== "draft" && subscription.lifecycleStatus !== "pending_activation") {
       fail("INVALID_LIFECYCLE", "Only a draft or pending canonical subscription can be activated.");
     }
-    if (!subscription.nextBillingDate || !subscription.billingIntervalMonths || !subscription.currency) {
-      fail("INCOMPLETE_SUBSCRIPTION", "Billing date, interval, and currency are required before activation.");
+    if (!subscription.commercialStartDate || !subscription.nextBillingDate || !subscription.billingIntervalMonths || !subscription.currency) {
+      fail("INCOMPLETE_SUBSCRIPTION", "Service start date, first renewal, interval, and currency are required before activation.");
     }
     if (subscription.recurringSchedules.length > 1) fail("SCHEDULE_OWNERSHIP_AMBIGUOUS", "More than one open recurring schedule owns this subscription.");
 

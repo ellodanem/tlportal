@@ -119,6 +119,49 @@ test("an annual first period may run past the anniversary so several services sh
   assert.equal(aligned.next.nextBillingDate, "2027-04-24");
 });
 
+test("a draft with no dates can be scheduled for the first time, including Stripe collection", () => {
+  const unscheduled = wrongSubscription({
+    lifecycleStatus: "draft",
+    billingIntervalMonths: 1,
+    commercialStartDate: null,
+    billingAnchorDate: null,
+    nextBillingDate: null,
+    collectionMethod: "stripe_autocharge",
+    items: [{ id: "hilux", label: "Toyota Hilux", serviceActivatedDate: null, billingEffectiveFrom: null, hasInitialAdjustment: false, invoiceSnapshotCount: 0 }],
+    schedules: [],
+  });
+  assert.deepEqual(billingDateCorrectionBlockers(unscheduled), []);
+  const plan = planBillingDateCorrection(unscheduled, { commercialStartDate: "2026-12-02", nextBillingDate: "2027-01-02" });
+  assert.equal(plan.mode, "schedule");
+  assert.deepEqual(plan.next, { commercialStartDate: "2026-12-02", billingAnchorDate: "2026-12-02", nextBillingDate: "2027-01-02" });
+  assert.deepEqual(plan.items, [{ id: "hilux", serviceActivatedDate: "2026-12-02", billingEffectiveFrom: "2026-12-02" }]);
+});
+
+test("scheduling an aligned first renewal joins recurring billing on that date", () => {
+  const unscheduled = wrongSubscription({
+    lifecycleStatus: "draft",
+    commercialStartDate: null,
+    billingAnchorDate: null,
+    nextBillingDate: null,
+    items: [{ id: "hilux", label: "Toyota Hilux", serviceActivatedDate: null, billingEffectiveFrom: null, hasInitialAdjustment: false, invoiceSnapshotCount: 0 }],
+    schedules: [],
+  });
+  const plan = planBillingDateCorrection(unscheduled, { commercialStartDate: "2026-11-15", nextBillingDate: "2027-03-23" });
+  assert.equal(plan.mode, "schedule");
+  assert.deepEqual(plan.items, [{ id: "hilux", serviceActivatedDate: "2026-11-15", billingEffectiveFrom: "2027-03-23" }]);
+});
+
+test("an unscheduled draft still cannot be activated through a missing cadence", () => {
+  const missingCadence = wrongSubscription({
+    lifecycleStatus: "draft",
+    billingIntervalMonths: null,
+    commercialStartDate: null,
+    billingAnchorDate: null,
+    nextBillingDate: null,
+  });
+  assert.match(billingDateCorrectionBlockers(missingCadence)[0], /cadence/);
+});
+
 test("the action is staff-guarded, needs a reason, and is audited without touching billing providers", async () => {
   const actions = await read("app/admin/subscriptions/canonical/actions.ts");
   const start = actions.indexOf("export async function correctCanonicalBillingDatesAction(");

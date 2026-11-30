@@ -1,4 +1,5 @@
 import { formatExpenseAmount } from "@/lib/domain/expenses";
+import { isUnscheduledRateEffectiveFrom } from "@/lib/domain/canonical-unscheduled-dates";
 
 export function iso(value: Date | null | undefined) {
   return value?.toISOString().slice(0, 10) ?? "";
@@ -6,6 +7,12 @@ export function iso(value: Date | null | undefined) {
 
 export function displayDate(value: Date | null | undefined, fallback = "Not scheduled") {
   return value?.toLocaleDateString(undefined, { dateStyle: "medium", timeZone: "UTC" }) ?? fallback;
+}
+
+/** Rate windows on unscheduled drafts use a placeholder date that must not be shown as 1970. */
+export function displayRateEffectiveFrom(value: Date | null | undefined) {
+  if (!value || isUnscheduledRateEffectiveFrom(value)) return "Not scheduled";
+  return displayDate(value);
 }
 
 export function displayDateTime(value: Date | null | undefined) {

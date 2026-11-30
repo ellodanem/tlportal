@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import { cycleUnit, displayDate, money } from "@/components/admin/canonical-subscription/format";
+import { cycleUnit, displayDate, displayRateEffectiveFrom, money } from "@/components/admin/canonical-subscription/format";
 import { ExternalIcon } from "@/components/admin/canonical-subscription/icons";
 import { formatHistoryDate, type ServiceHistoryRow, type ServiceHistorySource } from "@/lib/domain/canonical-service-history";
 import { subscriptionServicePath } from "@/lib/domain/canonical-subscription-navigation";
@@ -110,7 +110,7 @@ export function ServiceFullHistory({ item, rows }: { item: Item; rows: ServiceHi
                       {money(entry.agreedAmountPerCycle.toString(), entry.currency)} / {cycleUnit(entry.billingIntervalMonths)} · <span className="capitalize">{entry.classification}</span>
                       {entry.changeReason ? <span className="block text-xs font-normal text-zinc-500">{entry.changeReason}</span> : null}
                     </span>
-                    <span className="shrink-0 text-zinc-500">{displayDate(entry.effectiveFrom)} to {displayDate(entry.effectiveUntil, "open")}</span>
+                    <span className="shrink-0 text-zinc-500">{displayRateEffectiveFrom(entry.effectiveFrom)} to {displayDate(entry.effectiveUntil, "open")}</span>
                   </li>
                 ))}
               </ul>

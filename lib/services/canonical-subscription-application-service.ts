@@ -19,6 +19,7 @@ import {
   exactCycleAmount,
   itemStatusForSubscription,
   normalizeCurrency,
+  parseOptionalSubscriptionDates,
   previewAnnualProration,
   recurringEffectiveDateForAddition,
   subscriptionItemEndMode,
@@ -27,6 +28,7 @@ import {
   type ExactMoneyInput,
   type SubscriptionItemEndMode,
 } from "@/lib/domain/canonical-subscription-application";
+import { UNSCHEDULED_RATE_EFFECTIVE_FROM } from "@/lib/domain/canonical-unscheduled-dates";
 import { openAssignmentJoinBlocker } from "@/lib/domain/canonical-hardware-reclaim";
 import type { TermRetargetPlan } from "@/lib/domain/canonical-term-retarget";
 import { syncCanonicalScheduleLines } from "@/lib/services/canonical-schedule-line-sync-service";
@@ -97,9 +99,9 @@ export type CreateDraftCanonicalSubscriptionInput = {
   collectionMethod: SubscriptionCollectionMethod;
   currency: string;
   defaultAgreedAmountPerCycle: ExactMoneyInput;
-  commercialStartDate: string;
-  billingAnchorDate: string;
-  nextBillingDate: string;
+  commercialStartDate?: string | null;
+  billingAnchorDate?: string | null;
+  nextBillingDate?: string | null;
   gracePeriodDays?: number | null;
   items?: CreateCanonicalSubscriptionItemInput[];
   /** Shadow remains the migration default; new-customer onboarding creates canonical drafts. */
@@ -156,19 +158,17 @@ async function requireEditableSubscription(
   return subscription;
 }
 
-function requireCanonicalCommercialFields(subscription: EditableSubscription): {
+function requireCanonicalDraftFields(subscription: EditableSubscription): {
   lifecycleStatus: SubscriptionLifecycleStatus;
   billingIntervalMonths: 1 | 3 | 4 | 6 | 12;
   currency: string;
   agreedAmountPerCycle: Prisma.Decimal;
-  nextBillingDate: Date;
 } {
   if (
     !subscription.lifecycleStatus ||
     subscription.billingIntervalMonths == null ||
     !subscription.currency ||
-    !subscription.agreedAmountPerCycle ||
-    !subscription.nextBillingDate
+    !subscription.agreedAmountPerCycle
   ) {
     validation("INCOMPLETE_SUBSCRIPTION", "Canonical subscription configuration is incomplete.");
   }
@@ -177,8 +177,21 @@ function requireCanonicalCommercialFields(subscription: EditableSubscription): {
     billingIntervalMonths: canonicalBillingInterval(subscription.billingIntervalMonths),
     currency: normalizeCurrency(subscription.currency),
     agreedAmountPerCycle: subscription.agreedAmountPerCycle,
-    nextBillingDate: subscription.nextBillingDate,
   };
+}
+
+function requireCanonicalCommercialFields(subscription: EditableSubscription): {
+  lifecycleStatus: SubscriptionLifecycleStatus;
+  billingIntervalMonths: 1 | 3 | 4 | 6 | 12;
+  currency: string;
+  agreedAmountPerCycle: Prisma.Decimal;
+  nextBillingDate: Date;
+} {
+  const fields = requireCanonicalDraftFields(subscription);
+  if (!subscription.nextBillingDate) {
+    validation("INCOMPLETE_SUBSCRIPTION", "Set the service start date and first renewal before continuing.");
+  }
+  return { ...fields, nextBillingDate: subscription.nextBillingDate };
 }
 
 function recurringEffectiveDate(
@@ -232,7 +245,7 @@ async function validateAssignmentForItem(
  */
 export async function createAssignmentForAvailableDeviceInTransaction(
   tx: Prisma.TransactionClient,
-  input: { customerId: string; deviceId: string; startDate: Date; nextDueDate: Date | null; intervalMonths: number | null },
+  input: { customerId: string; deviceId: string; startDate: Date | null; nextDueDate: Date | null; intervalMonths: number | null },
 ): Promise<string> {
   const device = await tx.device.findUnique({
     where: { id: input.deviceId },
@@ -288,7 +301,7 @@ export async function addBillableServiceInTransaction(
   input: CreateCanonicalSubscriptionItemInput,
 ): Promise<string> {
   const subscription = await requireEditableSubscription(tx, subscriptionId);
-  const fields = requireCanonicalCommercialFields(subscription);
+  const fields = requireCanonicalDraftFields(subscription);
   if (["canceled", "ended"].includes(fields.lifecycleStatus)) {
     validation("SUBSCRIPTION_CLOSED", "Services cannot be added to a closed subscription.");
   }
@@ -296,21 +309,21 @@ export async function addBillableServiceInTransaction(
   const serviceActivatedDate = input.serviceActivatedDate
     ? commercialDate(input.serviceActivatedDate, "serviceActivatedDate")
     : null;
-  const billingEffectiveFrom = recurringEffectiveDate(
-    subscription,
-    input.serviceActivatedDate,
-    input.billingEffectiveFrom,
-  );
+  const billingEffectiveFrom = input.billingEffectiveFrom
+    ? commercialDate(input.billingEffectiveFrom, "billingEffectiveFrom")
+    : subscription.nextBillingDate
+      ? recurringEffectiveDate(subscription, input.serviceActivatedDate, null)
+      : null;
   const billingEffectiveUntil = input.billingEffectiveUntil
     ? commercialDate(input.billingEffectiveUntil, "billingEffectiveUntil")
     : null;
-  if (serviceActivatedDate && billingEffectiveFrom < serviceActivatedDate) {
+  if (serviceActivatedDate && billingEffectiveFrom && billingEffectiveFrom < serviceActivatedDate) {
     validation(
       "INVALID_ITEM_DATES",
       "billingEffectiveFrom cannot be before serviceActivatedDate.",
     );
   }
-  if (billingEffectiveUntil && billingEffectiveUntil <= billingEffectiveFrom) {
+  if (billingEffectiveUntil && billingEffectiveFrom && billingEffectiveUntil <= billingEffectiveFrom) {
     validation(
       "INVALID_ITEM_DATES",
       "billingEffectiveUntil must be later than billingEffectiveFrom.",
@@ -327,7 +340,7 @@ export async function addBillableServiceInTransaction(
   );
   const rateEffectiveFrom = input.rateEffectiveFrom
     ? commercialDate(input.rateEffectiveFrom, "rateEffectiveFrom")
-    : (serviceActivatedDate ?? billingEffectiveFrom);
+    : (serviceActivatedDate ?? billingEffectiveFrom ?? commercialDate(UNSCHEDULED_RATE_EFFECTIVE_FROM, "rateEffectiveFrom"));
   const rateEffectiveUntil = input.rateEffectiveUntil
     ? commercialDate(input.rateEffectiveUntil, "rateEffectiveUntil")
     : null;
@@ -387,7 +400,7 @@ export async function createDraftCanonicalSubscription(
   const billingIntervalMonths = canonicalBillingInterval(input.billingIntervalMonths);
   const currency = normalizeCurrency(input.currency);
   const agreedAmountPerCycle = exactCycleAmount(input.defaultAgreedAmountPerCycle);
-  const dates = assertSubscriptionDates(input);
+  const dates = parseOptionalSubscriptionDates(input);
   const gracePeriodDays = canonicalGracePeriodDays(input.gracePeriodDays);
 
   const subscriptionId = await prisma.$transaction(async (tx) => {
@@ -408,9 +421,9 @@ export async function createDraftCanonicalSubscription(
         billingIntervalMonths,
         currency,
         agreedAmountPerCycle,
-        commercialStartDate: dates.commercialStartDate,
-        billingAnchorDate: dates.billingAnchorDate,
-        nextBillingDate: dates.nextBillingDate,
+        commercialStartDate: dates?.commercialStartDate ?? null,
+        billingAnchorDate: dates?.billingAnchorDate ?? null,
+        nextBillingDate: dates?.nextBillingDate ?? null,
         gracePeriodDays,
         controlMode: input.controlMode ?? "shadow",
         status: "pending_payment",
@@ -475,12 +488,15 @@ export async function createCanonicalOnboarding(
   const billingIntervalMonths = canonicalBillingInterval(input.billingIntervalMonths);
   const currency = normalizeCurrency(input.currency);
   const defaultAmount = exactCycleAmount(input.defaultAgreedAmountPerCycle);
-  const dates = assertSubscriptionDates(input);
+  const dates = parseOptionalSubscriptionDates(input);
   const gracePeriodDays = canonicalGracePeriodDays(input.gracePeriodDays);
   if (!input.items.length) validation("SUBSCRIPTION_HAS_NO_ITEMS", "Add at least one tracking service.");
   const creationKey = cleanOptionalText(input.creationKey);
   const aligned = input.renewalAlignment === "align_to_renewal";
-  if (aligned) {
+  if (aligned && !dates) {
+    validation("START_DATE_REQUIRED_FOR_ALIGNMENT", "Choose a start date before aligning to an existing renewal.");
+  }
+  if (aligned && dates) {
     if (dates.nextBillingDate <= dates.commercialStartDate) {
       validation("ALIGNED_RENEWAL_NOT_AFTER_START", "The aligned renewal date must be after the service start date.");
     }
@@ -547,9 +563,9 @@ export async function createCanonicalOnboarding(
         billingIntervalMonths,
         currency,
         agreedAmountPerCycle: defaultAmount,
-        commercialStartDate: dates.commercialStartDate,
-        billingAnchorDate: dates.billingAnchorDate,
-        nextBillingDate: dates.nextBillingDate,
+        commercialStartDate: dates?.commercialStartDate ?? null,
+        billingAnchorDate: dates?.billingAnchorDate ?? null,
+        nextBillingDate: dates?.nextBillingDate ?? null,
         gracePeriodDays,
         controlMode: "canonical",
         status: "pending_payment",
@@ -570,8 +586,10 @@ export async function createCanonicalOnboarding(
         serviceAssignmentId = await createAssignmentForAvailableDeviceInTransaction(tx, {
           customerId: customerId!,
           deviceId: service.deviceId,
-          startDate: service.serviceActivatedDate ? commercialDate(service.serviceActivatedDate, "serviceActivatedDate") : dates.commercialStartDate,
-          nextDueDate: dates.nextBillingDate,
+          startDate: service.serviceActivatedDate
+            ? commercialDate(service.serviceActivatedDate, "serviceActivatedDate")
+            : dates?.commercialStartDate ?? null,
+          nextDueDate: dates?.nextBillingDate ?? null,
           intervalMonths: billingIntervalMonths,
         });
       }
@@ -579,16 +597,17 @@ export async function createCanonicalOnboarding(
       const itemId = await addBillableServiceInTransaction(tx, subscription.id, {
         ...service,
         label: cleanOptionalText(service.label) ?? `Tracking service ${index + 1}`,
-        serviceActivatedDate: service.serviceActivatedDate ?? commercialDateString(dates.commercialStartDate),
+        serviceActivatedDate: service.serviceActivatedDate
+          ?? (dates ? commercialDateString(dates.commercialStartDate) : null),
         // A new-cycle agreement bills from its start. An aligned one joins recurring
         // billing on the existing renewal; the partial period is a separate, auditable adjustment.
         billingEffectiveFrom: service.billingEffectiveFrom
-          ?? commercialDateString(aligned ? dates.nextBillingDate : dates.commercialStartDate),
+          ?? (dates ? commercialDateString(aligned ? dates.nextBillingDate : dates.commercialStartDate) : null),
         agreedAmountPerCycle: amount,
         serviceAssignmentId,
         createdById: service.createdById ?? input.authorizedById ?? null,
       });
-      if (aligned && service.initialAdjustment) {
+      if (aligned && dates && service.initialAdjustment) {
         const proration = computeProration({
           startDate: service.serviceActivatedDate ?? commercialDateString(dates.commercialStartDate),
           renewalDate: commercialDateString(dates.nextBillingDate),
@@ -1655,10 +1674,13 @@ export async function transitionCanonicalSubscriptionLifecycle(
 ): Promise<void> {
   await prisma.$transaction(async (tx) => {
     const editable = await requireEditableSubscription(tx, subscriptionId);
-    const fields = requireCanonicalCommercialFields(editable);
-    assertLifecycleTransition(fields.lifecycleStatus, target);
+    if (!editable.lifecycleStatus) {
+      validation("SUBSCRIPTION_NOT_CANONICAL", "Subscription has no canonical lifecycle.");
+    }
+    assertLifecycleTransition(editable.lifecycleStatus, target);
 
     if (target === "pending_activation" || target === "active") {
+      const fields = requireCanonicalCommercialFields(editable);
       const items = await tx.subscriptionItem.findMany({
         where: {
           customerSubscriptionId: subscriptionId,

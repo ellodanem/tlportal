@@ -13,6 +13,7 @@ import {
 import { planTermRetarget } from "../../lib/domain/canonical-term-retarget";
 import {
   addBillableServiceToSubscription,
+  createCanonicalOnboarding,
   createDraftCanonicalSubscription,
   deleteUnbilledDraftSubscriptionItem,
   getCanonicalSubscriptionById,
@@ -30,6 +31,8 @@ import {
   transitionCanonicalSubscriptionLifecycle,
 } from "../../lib/services/canonical-subscription-application-service";
 import { activateCanonicalManualSubscription } from "../../lib/services/canonical-subscription-activation-service";
+import { correctSubscriptionBillingDates } from "../../lib/services/canonical-billing-date-correction-service";
+import { UNSCHEDULED_RATE_EFFECTIVE_FROM } from "../../lib/domain/canonical-unscheduled-dates";
 import { assertLocalPostgres, cleanupIntegrationFixtures } from "./integration-db";
 
 assertLocalPostgres();
@@ -1066,4 +1069,64 @@ test("an overdue 6-month agreement can move live services onto a 3-month agreeme
   assert.equal(voided.status, "void");
   assert.ok(voided.voidedAt);
   assert.deepEqual(result.voidedInvoiceIds, [invoice.id]);
+});
+
+test("an onboarding draft can omit the start date until install", async () => {
+  const staff = await createStaff("preinstall");
+  const deviceModel = await prisma.deviceModel.create({
+    data: { name: `preinstall-${randomUUID()}`, retailPrice: "100.00" },
+  });
+  const device = await prisma.device.create({
+    data: { imei: randomUUID().replaceAll("-", "").slice(0, 15), deviceModelId: deviceModel.id, label: "Toyota Hilux" },
+  });
+
+  const result = await createCanonicalOnboarding({
+    customer: { company: `Preinstall-${randomUUID()}` },
+    name: "Pre-install draft",
+    billingIntervalMonths: 1,
+    collectionMethod: "manual_invoice",
+    currency: "XCD",
+    defaultAgreedAmountPerCycle: "30.00",
+    authorizedById: staff.id,
+    items: [{ label: "Toyota Hilux", agreedAmountPerCycle: "30.00", deviceId: device.id }],
+  });
+
+  assert.equal(result.subscription.commercialStartDate, null);
+  assert.equal(result.subscription.billingAnchorDate, null);
+  assert.equal(result.subscription.nextBillingDate, null);
+  const item = result.subscription.items[0];
+  assert.equal(item.serviceActivatedDate, null);
+  assert.equal(item.billingEffectiveFrom, null);
+  assert.equal(item.rates[0].effectiveFrom.toISOString().slice(0, 10), UNSCHEDULED_RATE_EFFECTIVE_FROM);
+  const assignment = item.serviceAssignments[0];
+  assert.ok(assignment);
+  assert.equal(assignment.startDate, null);
+  assert.equal(assignment.nextDueDate, null);
+
+  await assert.rejects(
+    () => activateCanonicalManualSubscription({
+      subscriptionId: result.subscription.id,
+      staffUserId: staff.id,
+      confirmationNote: "Should be refused until the start date is set.",
+      environment: { NODE_ENV: "test", CANONICAL_SUBSCRIPTION_ACTIVATION_ENABLED: "true" },
+      initialBilling: { mode: "deferred" },
+    }),
+    (error) => error instanceof CanonicalSubscriptionValidationError && error.code === "INCOMPLETE_SUBSCRIPTION",
+  );
+
+  const scheduled = await correctSubscriptionBillingDates({
+    subscriptionId: result.subscription.id,
+    commercialStartDate: "2026-12-02",
+    nextBillingDate: "2027-01-02",
+  });
+  assert.equal(scheduled.plan.mode, "schedule");
+
+  const after = await getCanonicalSubscriptionById(result.subscription.id);
+  assert.equal(after.commercialStartDate?.toISOString().slice(0, 10), "2026-12-02");
+  assert.equal(after.nextBillingDate?.toISOString().slice(0, 10), "2027-01-02");
+  assert.equal(after.items[0].serviceActivatedDate?.toISOString().slice(0, 10), "2026-12-02");
+  assert.equal(after.items[0].billingEffectiveFrom?.toISOString().slice(0, 10), "2026-12-02");
+  assert.equal(after.items[0].rates[0].effectiveFrom.toISOString().slice(0, 10), "2026-12-02");
+  assert.equal(after.items[0].serviceAssignments[0].startDate?.toISOString().slice(0, 10), "2026-12-02");
+  assert.equal(after.items[0].serviceAssignments[0].nextDueDate?.toISOString().slice(0, 10), "2027-01-02");
 });

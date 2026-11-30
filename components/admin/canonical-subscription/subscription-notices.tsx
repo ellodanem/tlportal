@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import { CanonicalBillingDatesForm } from "@/components/admin/canonical-billing-dates-form";
 import { CanonicalManualActivationForm } from "@/components/admin/canonical-subscription-activation-form";
 import { cardClass, collectionLabel, displayDate, iso, nativeBillingReadinessIssues } from "@/components/admin/canonical-subscription/format";
 import {
@@ -33,12 +34,14 @@ export async function SubscriptionNotices({
 
   const serviceDetailsReady = activeServices.length > 0 && activeServices.every((item) => item.rates.length > 0);
   const hardwareReady = activeServices.length > 0 && activeServices.every((item) => item.serviceAssignments.some((assignment) => assignment.endDate == null && assignment.status !== "cancelled"));
-  const billingReady = Boolean(subscription.collectionMethod && subscription.nextBillingDate);
+  const datesReady = Boolean(subscription.commercialStartDate && subscription.nextBillingDate);
+  const billingReady = Boolean(subscription.collectionMethod && datesReady);
   const readinessComplete = serviceDetailsReady && hardwareReady && billingReady;
   const readinessItems = [
     { label: "Service details confirmed", detail: `${activeServices.length} billable service${activeServices.length === 1 ? "" : "s"} with current pricing`, complete: serviceDetailsReady },
     { label: "Hardware assigned", detail: hardwareReady ? "Every current service has an active device" : "Assign a device to every current service", complete: hardwareReady },
-    { label: "Billing decision selected", detail: billingReady ? `${collectionLabel(subscription.collectionMethod)} · renews ${displayDate(subscription.nextBillingDate)}` : "Choose a collection method and renewal date", complete: billingReady },
+    { label: "Service start date", detail: datesReady ? `${displayDate(subscription.commercialStartDate)} → first renewal ${displayDate(subscription.nextBillingDate)}` : "Set the start date after the device is installed", complete: datesReady },
+    { label: "Billing decision selected", detail: billingReady ? `${collectionLabel(subscription.collectionMethod)} · renews ${displayDate(subscription.nextBillingDate)}` : datesReady ? "Choose a collection method" : "Set the start date, then confirm how you will collect", complete: billingReady },
   ];
 
   const issues = nativeBillingReadinessIssues(subscription);
@@ -88,7 +91,23 @@ export async function SubscriptionNotices({
         </section>
       ) : null}
 
-      {isActivationDraft ? (
+      {isActivationDraft && !datesReady && permissions.canManage && subscription.billingIntervalMonths ? (
+        <section aria-labelledby="set-start-date-heading" className={`${cardClass} p-5`}>
+          <div>
+            <h2 id="set-start-date-heading" className="text-lg font-semibold">Set the start date</h2>
+            <p className="mt-1 text-sm text-zinc-500">Hardware can already be assigned. Set the billable start after a successful install. Nothing is invoiced until you activate.</p>
+          </div>
+          <CanonicalBillingDatesForm
+            mode="schedule"
+            subscriptionId={subscription.id}
+            startDate={new Date().toISOString().slice(0, 10)}
+            renewalDate=""
+            intervalMonths={subscription.billingIntervalMonths}
+          />
+        </section>
+      ) : null}
+
+      {isActivationDraft && datesReady ? (
         <section aria-labelledby="initial-billing-heading" className={`${cardClass} p-5`}>
           <div>
             <h2 id="initial-billing-heading" className="text-lg font-semibold">Initial billing decision</h2>

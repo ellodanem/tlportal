@@ -113,6 +113,7 @@ export function CanonicalCustomerOnboardingForm({
   const [nextKey, setNextKey] = useState(() => Math.max(2, initialAssignmentIds.length + 1));
 
   const [startDate, setStartDate] = useState(today);
+  const [startDateLater, setStartDateLater] = useState(false);
   const [alignment, setAlignment] = useState<"new_cycle" | "align_to_renewal">("new_cycle");
   const [alignedRenewal, setAlignedRenewal] = useState("");
   const [collection, setCollection] = useState("manual_invoice");
@@ -136,8 +137,14 @@ export function CanonicalCustomerOnboardingForm({
   }, [siblings, interval]);
 
   const effectiveName = subscriptionName.trim() || `${cadenceLabel(interval)} GPS tracking`;
-  const nextBillingDate = alignment === "align_to_renewal" && alignedRenewal ? alignedRenewal : addMonthsClamped(startDate, interval);
-  const extraGoodwill = alignment === "align_to_renewal" && Boolean(alignedRenewal) && startDate < addMonthsClamped(alignedRenewal, -interval);
+  const nextBillingDate = startDateLater
+    ? ""
+    : alignment === "align_to_renewal" && alignedRenewal
+      ? alignedRenewal
+      : startDate
+        ? addMonthsClamped(startDate, interval)
+        : "";
+  const extraGoodwill = !startDateLater && alignment === "align_to_renewal" && Boolean(alignedRenewal) && startDate < addMonthsClamped(alignedRenewal, -interval);
   const unit = cycleUnitLabel(interval);
   const customerInstalled = useMemo(
     () => (customerMode === "existing" && customerId ? installedDevices[customerId] ?? [] : []),
@@ -220,10 +227,10 @@ export function CanonicalCustomerOnboardingForm({
       if (customerMode === "new" && !customerName) return "Enter a company name, or a first and last name.";
     }
     if (index === 2) {
-      if (!startDate) return "Choose the service start date.";
+      if (!startDateLater && !startDate) return "Choose the service start date, or check “Set start date after install”.";
       if (services.some((service) => !service.label.trim())) return "Every service needs a vehicle or asset name.";
       if (computed.some((entry) => entry.cents == null || entry.cents <= 0)) return `Every service needs an agreed price per ${unit}.`;
-      if (alignment === "align_to_renewal") {
+      if (!startDateLater && alignment === "align_to_renewal") {
         if (!alignedRenewal) return "Choose the renewal date to align with.";
         if (isFirstPeriodTooLong(startDate, alignedRenewal, interval)) {
           return "The aligned renewal cannot be more than two billing intervals after the start date. Extra unpaid months within that window are allowed as goodwill.";
@@ -271,10 +278,10 @@ export function CanonicalCustomerOnboardingForm({
       <input type="hidden" name="customerMode" value={customerMode} />
       <input type="hidden" name="billingIntervalMonths" value={interval} />
       <input type="hidden" name="currency" value="XCD" />
-      <input type="hidden" name="renewalAlignment" value={alignment} />
-      <input type="hidden" name="commercialStartDate" value={startDate} />
-      <input type="hidden" name="billingAnchorDate" value={startDate} />
-      <input type="hidden" name="nextBillingDate" value={nextBillingDate} />
+      <input type="hidden" name="renewalAlignment" value={startDateLater ? "new_cycle" : alignment} />
+      <input type="hidden" name="commercialStartDate" value={startDateLater ? "" : startDate} />
+      <input type="hidden" name="billingAnchorDate" value={startDateLater ? "" : startDate} />
+      <input type="hidden" name="nextBillingDate" value={startDateLater ? "" : nextBillingDate} />
       <input type="hidden" name="name" value={effectiveName} />
 
       <ol className="grid grid-cols-3 gap-2 text-xs font-semibold sm:grid-cols-6" aria-label="Progress">
@@ -350,25 +357,49 @@ export function CanonicalCustomerOnboardingForm({
           <button type="button" onClick={() => { setServices((current) => [...current, emptyService(nextKey, current.at(-1)?.amount || planPrice(interval))]); setNextKey((value) => value + 1); }} className="min-h-11 rounded-lg border border-emerald-300 px-4 py-2 text-sm font-semibold text-emerald-800 dark:border-emerald-800 dark:text-emerald-300">Add another service</button>
         </div>
 
-        <div className="mt-4 grid gap-4 sm:grid-cols-2">
-          <label className="text-sm font-medium">Service start date<input type="date" value={startDate} onChange={(event) => setStartDate(event.target.value)} className={inputClass} /></label>
-          <div className="text-sm font-medium">Renewal
-            <select value={alignment === "align_to_renewal" ? alignedRenewal || "custom" : "new_cycle"} onChange={(event) => {
-              const value = event.target.value;
-              if (value === "new_cycle") { setAlignment("new_cycle"); setAlignedRenewal(""); }
-              else { setAlignment("align_to_renewal"); setAlignedRenewal(value === "custom" ? "" : value); }
-            }} className={inputClass}>
-              <option value="new_cycle">Start a new {cadenceLabel(interval).toLowerCase()} cycle on the start date</option>
-              {alignableRenewals.map((sibling) => <option key={sibling.id} value={sibling.nextBillingDate ?? ""}>Align with existing renewal · {displayDate(sibling.nextBillingDate ?? "")}</option>)}
-              <option value="custom">Align to another renewal date…</option>
-            </select>
-            {alignment === "align_to_renewal" && !alignableRenewals.some((sibling) => sibling.nextBillingDate === alignedRenewal) ? (
-              <input type="date" value={alignedRenewal} onChange={(event) => setAlignedRenewal(event.target.value)} className={inputClass} aria-label="Renewal date to align with" />
-            ) : null}
-          </div>
-        </div>
-        <p className="mt-2 text-xs text-zinc-500">{alignment === "align_to_renewal" ? "Services start on the date above and join full recurring billing on the renewal date. Time within one cycle can be an agreed partial-period charge (recorded, not invoiced). Extra months beyond that are unpaid goodwill — choose “No partial-period charge”." : `First renewal: ${displayDate(nextBillingDate)}. Matching renewal dates do not merge this with another subscription.`}</p>
-        {extraGoodwill ? <p className="mt-2 text-xs text-amber-800 dark:text-amber-200">This first period is longer than one {unit}. Extra time until {displayDate(alignedRenewal)} is unpaid goodwill — use “No partial-period charge” on each service.</p> : null}
+        <label className="mt-4 flex min-h-11 cursor-pointer items-start gap-3 rounded-lg border border-zinc-200 bg-zinc-50 p-3 text-sm dark:border-zinc-700 dark:bg-zinc-950">
+          <input
+            type="checkbox"
+            checked={startDateLater}
+            onChange={(event) => {
+              setStartDateLater(event.target.checked);
+              if (event.target.checked) {
+                setAlignment("new_cycle");
+                setAlignedRenewal("");
+              }
+            }}
+            className="mt-1 size-4"
+          />
+          <span>
+            <span className="block font-medium">Set start date after install</span>
+            <span className="mt-0.5 block text-xs font-normal text-zinc-500">Assign devices and save this draft now. Billing will not start until you set the date after a successful install.</span>
+          </span>
+        </label>
+        {startDateLater ? (
+          <p className="mt-3 rounded-lg border border-sky-200 bg-sky-50 p-3 text-sm text-sky-950 dark:border-sky-900 dark:bg-sky-950/30 dark:text-sky-100">Start date is not scheduled. You can assign hardware on the next step, then set the billable date from the subscription once the device is installed.</p>
+        ) : (
+          <>
+            <div className="mt-4 grid gap-4 sm:grid-cols-2">
+              <label className="text-sm font-medium">Service start date<input type="date" value={startDate} onChange={(event) => setStartDate(event.target.value)} className={inputClass} /></label>
+              <div className="text-sm font-medium">Renewal
+                <select value={alignment === "align_to_renewal" ? alignedRenewal || "custom" : "new_cycle"} onChange={(event) => {
+                  const value = event.target.value;
+                  if (value === "new_cycle") { setAlignment("new_cycle"); setAlignedRenewal(""); }
+                  else { setAlignment("align_to_renewal"); setAlignedRenewal(value === "custom" ? "" : value); }
+                }} className={inputClass}>
+                  <option value="new_cycle">Start a new {cadenceLabel(interval).toLowerCase()} cycle on the start date</option>
+                  {alignableRenewals.map((sibling) => <option key={sibling.id} value={sibling.nextBillingDate ?? ""}>Align with existing renewal · {displayDate(sibling.nextBillingDate ?? "")}</option>)}
+                  <option value="custom">Align to another renewal date…</option>
+                </select>
+                {alignment === "align_to_renewal" && !alignableRenewals.some((sibling) => sibling.nextBillingDate === alignedRenewal) ? (
+                  <input type="date" value={alignedRenewal} onChange={(event) => setAlignedRenewal(event.target.value)} className={inputClass} aria-label="Renewal date to align with" />
+                ) : null}
+              </div>
+            </div>
+            <p className="mt-2 text-xs text-zinc-500">{alignment === "align_to_renewal" ? "Services start on the date above and join full recurring billing on the renewal date. Time within one cycle can be an agreed partial-period charge (recorded, not invoiced). Extra months beyond that are unpaid goodwill — choose “No partial-period charge”." : `First renewal: ${displayDate(nextBillingDate)}. Matching renewal dates do not merge this with another subscription.`}</p>
+            {extraGoodwill ? <p className="mt-2 text-xs text-amber-800 dark:text-amber-200">This first period is longer than one {unit}. Extra time until {displayDate(alignedRenewal)} is unpaid goodwill — use “No partial-period charge” on each service.</p> : null}
+          </>
+        )}
 
         <div className="mt-5 space-y-4">
           {services.map((service, index) => (
@@ -409,7 +440,7 @@ export function CanonicalCustomerOnboardingForm({
 
       <section hidden={step !== 3} className={cardClass}>
         <h2 className="text-lg font-semibold">Assign hardware</h2>
-        <p className="mt-1 text-sm text-zinc-500">Optional. A selected device brings its SIM. Trackers already installed for this customer — including ones left on an ended agreement — can be reused. You can assign hardware later.</p>
+        <p className="mt-1 text-sm text-zinc-500">{startDateLater ? "Optional. Assign devices now; the billable start date stays unset until you record a successful install. A selected device brings its SIM. You can also assign hardware later." : "Optional. A selected device brings its SIM. Trackers already installed for this customer — including ones left on an ended agreement — can be reused. You can assign hardware later."}</p>
         <div className="mt-4 space-y-4">
           {services.map((service, index) => (
             <div key={service.key} className="text-sm font-medium">
@@ -462,7 +493,7 @@ export function CanonicalCustomerOnboardingForm({
           <div><dt className="text-zinc-500">Customer</dt><dd className="font-semibold">{customerName || "—"}{customerMode === "new" ? " (new)" : ""}</dd></div>
           <div><dt className="text-zinc-500">Plan</dt><dd className="font-semibold">{effectiveName} · {cadenceLabel(interval)}</dd></div>
           <div><dt className="text-zinc-500">Recurring total</dt><dd className="font-semibold tabular-nums">EC${formatCents(cycleTotalCents)} per {unit} · {services.length} service{services.length === 1 ? "" : "s"}</dd></div>
-          <div><dt className="text-zinc-500">{alignment === "align_to_renewal" ? "Starts → joins renewal" : "Starts → first renewal"}</dt><dd className="font-semibold">{displayDate(startDate)} → {displayDate(nextBillingDate)}{extraGoodwill ? " · extra unpaid goodwill" : ""}</dd></div>
+          <div><dt className="text-zinc-500">{startDateLater ? "Start date" : alignment === "align_to_renewal" ? "Starts → joins renewal" : "Starts → first renewal"}</dt><dd className="font-semibold">{startDateLater ? "Not scheduled — set after install" : `${displayDate(startDate)} → ${displayDate(nextBillingDate)}${extraGoodwill ? " · extra unpaid goodwill" : ""}`}</dd></div>
           <div><dt className="text-zinc-500">Billing method</dt><dd className="font-semibold">{collection === "stripe_autocharge" ? "Card billing (Stripe) — collect card from Billing after save" : "Manual invoice"}</dd></div>
           <div><dt className="text-zinc-500">Hardware</dt><dd className="font-semibold">{services.filter((service) => service.deviceId || adoptedId(service)).length} of {services.length} assigned</dd></div>
         </dl>

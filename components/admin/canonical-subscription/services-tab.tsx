@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import { cardClass, cycleUnit, displayDate, iso, money, serviceStatusLabel, statusPillClass, warningPillClass } from "@/components/admin/canonical-subscription/format";
+import { cardClass, cycleUnit, displayDate, displayRateEffectiveFrom, iso, money, serviceStatusLabel, statusPillClass, warningPillClass } from "@/components/admin/canonical-subscription/format";
 import { ServiceTiming } from "@/components/admin/canonical-subscription/service-timing";
 import { SectionTabs } from "@/components/admin/section-tabs";
 import { SubscriptionNotices } from "@/components/admin/canonical-subscription/subscription-notices";
@@ -58,7 +58,7 @@ function RowActions({ subscription, item, label, canManage }: { subscription: Su
           currentAmount={rate?.agreedAmountPerCycle.toString() ?? subscription.agreedAmountPerCycle?.toString() ?? "0.00"}
           currency={currency}
           currentRateText={rate ? `${money(rate.agreedAmountPerCycle.toString(), rate.currency)} / ${cycleUnit(rate.billingIntervalMonths)}` : undefined}
-          scheduledRateText={scheduledRate ? `${money(scheduledRate.agreedAmountPerCycle.toString(), scheduledRate.currency)} / ${cycleUnit(scheduledRate.billingIntervalMonths)} from ${displayDate(scheduledRate.effectiveFrom)}` : null}
+          scheduledRateText={scheduledRate ? `${money(scheduledRate.agreedAmountPerCycle.toString(), scheduledRate.currency)} / ${cycleUnit(scheduledRate.billingIntervalMonths)} from ${displayRateEffectiveFrom(scheduledRate.effectiveFrom)}` : null}
           billingEndsOn={iso(item.billingEffectiveUntil) || null}
           servicePageHref={href}
           assignment={open ? { id: assignment.id, deviceId: device.id, deviceLabel: device.label?.trim() || device.deviceModel.name, status: assignment.status } : null}

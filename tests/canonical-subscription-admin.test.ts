@@ -363,6 +363,8 @@ test("canonical workflow confirms commercial changes and never adds direct billi
   assert.match(onboarding, /selectServiceDevice/);
   assert.match(onboarding, /labelTouched/);
   assert.match(onboarding, /assign hardware later/);
+  assert.match(onboarding, /Set start date after install/);
+  assert.match(onboarding, /Not scheduled — set after install/);
   assert.match(onboarding, /name="creationKey"/);
   assert.match(onboarding, /Create draft/);
   // Continue must not become a submit button mid-click: that submits the draft and redirects

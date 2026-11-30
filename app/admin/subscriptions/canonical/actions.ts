@@ -478,15 +478,18 @@ export async function correctCanonicalBillingDatesAction(
     const reason = text(formData, "reason");
     if (reason.length < 3) return { error: "Give a short reason for the correction (at least 3 characters)." };
     if (reason.length > 300) return { error: "Keep the reason under 300 characters." };
-    if (text(formData, "confirm") !== "yes") return { error: "Confirm that nothing has been invoiced or charged from the current dates." };
+    if (text(formData, "confirm") !== "yes") return { error: "Confirm the dates before saving." };
     const result = await correctSubscriptionBillingDates({
       subscriptionId,
       commercialStartDate: text(formData, "commercialStartDate"),
       nextBillingDate: text(formData, "nextBillingDate"),
     });
+    const scheduled = result.plan.mode === "schedule";
     await recordOperationalEvent({
-      category: "subscription.billing_dates_corrected",
-      summary: "Subscription billing dates corrected by staff before any billing.",
+      category: scheduled ? "subscription.billing_dates_scheduled" : "subscription.billing_dates_corrected",
+      summary: scheduled
+        ? "Subscription start date set by staff after install, before any billing."
+        : "Subscription billing dates corrected by staff before any billing.",
       customerId: subscription.customerId,
       actorUserId: session.sub,
       payload: { subscriptionId, reason, previous: result.plan.previous, next: result.plan.next, services: result.plan.items.length, schedules: result.scheduleCount, devices: result.assignmentCount },
@@ -496,7 +499,11 @@ export async function correctCanonicalBillingDatesAction(
     revalidatePath("/admin/subscriptions/canonical");
     revalidatePath(`/admin/customers/${subscription.customerId}/subscriptions`);
     revalidatePath("/admin/devices");
-    return { message: `Billing dates corrected: starts ${result.plan.next.commercialStartDate}, renews ${result.plan.next.nextBillingDate}. No invoice, charge, provider change or notification was made.` };
+    return {
+      message: scheduled
+        ? `Start date saved: ${result.plan.next.commercialStartDate}, first renewal ${result.plan.next.nextBillingDate}. Nothing is invoiced until you activate.`
+        : `Billing dates corrected: starts ${result.plan.next.commercialStartDate}, renews ${result.plan.next.nextBillingDate}. No invoice, charge, provider change or notification was made.`,
+    };
   } catch (error) {
     return actionError(error);
   }

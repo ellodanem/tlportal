@@ -7,12 +7,28 @@ import {
   canonicalGracePeriodDays,
   exactCycleAmount,
   normalizedMonthlyRecurringRevenue,
+  parseOptionalSubscriptionDates,
   previewAnnualProration,
   recurringEffectiveDateForAddition,
   subscriptionItemEndMode,
   subscriptionItemTransferMode,
   sumExactCycleAmounts,
 } from "../lib/domain/canonical-subscription-application";
+
+test("draft commercial dates may all be omitted until install, but not partially", () => {
+  assert.equal(parseOptionalSubscriptionDates({}), null);
+  assert.equal(parseOptionalSubscriptionDates({ commercialStartDate: "", billingAnchorDate: "  ", nextBillingDate: null }), null);
+  const dates = parseOptionalSubscriptionDates({
+    commercialStartDate: "2026-12-02",
+    billingAnchorDate: "2026-12-02",
+    nextBillingDate: "2027-01-02",
+  });
+  assert.equal(dates?.commercialStartDate.toISOString().slice(0, 10), "2026-12-02");
+  assert.throws(
+    () => parseOptionalSubscriptionDates({ commercialStartDate: "2026-12-02", billingAnchorDate: "2026-12-02", nextBillingDate: "" }),
+    (error) => error instanceof CanonicalSubscriptionValidationError && error.code === "INCOMPLETE_BILLING_DATES",
+  );
+});
 
 test("canonical drafts retain the seven-day default grace period", () => {
   assert.equal(canonicalGracePeriodDays(), 7);

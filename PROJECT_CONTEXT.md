@@ -6350,3 +6350,15 @@ Local, append-only log of **git commits** and **pushes** for Track Lucia / TL Po
 - Hook runs before upload; if the push fails, this entry still exists (edit or add a follow-up note).
 - Pushed `5c004ed..e07cef7` to origin/main.
 
+
+### 2026-11-30 16:44 UTC — commit `5690be2`
+
+- fix(admin): show registration requests as cards on small screens
+- Agent notes: Below `md`, `/admin/registration-requests` lists each request as a card (name, wrapping email, status, time, duplicate flag, Open). The table remains from `md` up and can scroll sideways.
+
+
+### 2026-11-30 16:45 UTC — pre-push (`main` → origin) @ `5690be2`
+
+- Hook runs before upload; if the push fails, this entry still exists (edit or add a follow-up note).
+- Pushed `e07cef7..5690be2` to origin/main.
+

@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import { cycleUnit, displayDate, iso, money, serviceStatusLabel, servicePillClass } from "@/components/admin/canonical-subscription/format";
+import { cycleUnit, displayDate, displayRateEffectiveFrom, iso, money, serviceStatusLabel, servicePillClass } from "@/components/admin/canonical-subscription/format";
 import { ArrowLeftIcon, BoatIcon, CalendarIcon, CoinsIcon, PinIcon, SimIcon } from "@/components/admin/canonical-subscription/icons";
 import { ServiceHistorySummary } from "@/components/admin/canonical-subscription/service-history";
 import { AdoptPredecessorHardwareButton, OtherServiceActions, ServiceQuickActions, ServiceStatusControl } from "@/components/admin/canonical-subscription/service-action-panels";
@@ -80,7 +80,7 @@ export function SubscriptionServiceDetails({
   const showSwitcher = liveItems.length > 1 || (ended && liveItems.length > 0);
   const rateText = rate ? `${money(rate.agreedAmountPerCycle.toString(), rate.currency)} / ${cycleUnit(rate.billingIntervalMonths)}` : "Not set";
   const scheduledRateText = scheduledRate
-    ? `${money(scheduledRate.agreedAmountPerCycle.toString(), scheduledRate.currency)} / ${cycleUnit(scheduledRate.billingIntervalMonths)} from ${displayDate(scheduledRate.effectiveFrom)}`
+    ? `${money(scheduledRate.agreedAmountPerCycle.toString(), scheduledRate.currency)} / ${cycleUnit(scheduledRate.billingIntervalMonths)} from ${displayRateEffectiveFrom(scheduledRate.effectiveFrom)}`
     : null;
 
   const availability = resolveServiceActionAvailability({

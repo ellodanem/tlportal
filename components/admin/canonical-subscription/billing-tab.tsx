@@ -66,11 +66,14 @@ export async function SubscriptionBillingTab({ subscription, permissions, filter
   const billingHeld = collectionHealthHoldsRecurringBilling(subscription.summary?.collectionHealth);
   const schedules = subscription.recurringSchedules;
   const showAnnualAdjustment = subscription.billingIntervalMonths === 12 && subscription.controlMode !== "legacy";
-  // Date correction is refused once any invoice exists, so only offer it while the ledger is empty.
-  const canCorrectDates = permissions.canManage
-    && subscription.collectionMethod === "manual_invoice"
+  // Date edits are refused once any invoice exists, so only offer them while the ledger is empty.
+  const datesScheduled = Boolean(subscription.commercialStartDate && subscription.nextBillingDate);
+  const canEditDates = permissions.canManage
     && ledger.rows.length === 0
-    && Boolean(subscription.commercialStartDate && subscription.nextBillingDate && subscription.billingIntervalMonths);
+    && Boolean(subscription.billingIntervalMonths)
+    && (datesScheduled ? subscription.collectionMethod === "manual_invoice" : true);
+  const canCorrectDates = canEditDates && datesScheduled;
+  const canScheduleDates = canEditDates && !datesScheduled;
 
   return (
     <div className="flex flex-col gap-5">
@@ -120,6 +123,15 @@ export async function SubscriptionBillingTab({ subscription, permissions, filter
         <p className="mt-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
           <span className="text-2xl font-semibold tracking-tight">{displayDate(subscription.nextBillingDate)}</span>
           {nextNote ? <span className="text-sm text-zinc-500">{nextNote}</span> : null}
+          {canScheduleDates && subscription.billingIntervalMonths ? (
+            <CanonicalBillingDatesDialog
+              mode="schedule"
+              subscriptionId={subscription.id}
+              startDate={new Date().toISOString().slice(0, 10)}
+              renewalDate=""
+              intervalMonths={subscription.billingIntervalMonths}
+            />
+          ) : null}
           {canCorrectDates && subscription.commercialStartDate && subscription.nextBillingDate && subscription.billingIntervalMonths ? (
             <CanonicalBillingDatesDialog
               subscriptionId={subscription.id}

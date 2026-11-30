@@ -9,6 +9,7 @@ import {
   type BillingDateCorrectionSnapshot,
 } from "@/lib/domain/canonical-billing-date-correction";
 import { CanonicalSubscriptionValidationError, commercialDate } from "@/lib/domain/canonical-subscription-application";
+import { UNSCHEDULED_RATE_EFFECTIVE_FROM } from "@/lib/domain/canonical-unscheduled-dates";
 
 export type BillingDateCorrectionResult = {
   plan: BillingDateCorrectionPlan;
@@ -91,11 +92,10 @@ export async function correctSubscriptionBillingDates(input: {
       nextBillingDate: input.nextBillingDate,
     });
 
-    const oldStart = commercialDate(plan.previous.commercialStartDate, "Start date");
-    const oldNext = commercialDate(plan.previous.nextBillingDate, "Next renewal date");
     const newStart = commercialDate(plan.next.commercialStartDate, "Start date");
     const newNext = commercialDate(plan.next.nextBillingDate, "Next renewal date");
     const itemIds = subscription.items.map((item) => item.id);
+    const DAY_MS = 86_400_000;
 
     await tx.customerSubscription.update({
       where: { id: subscription.id },
@@ -116,30 +116,67 @@ export async function correctSubscriptionBillingDates(input: {
         },
       });
     }
-    // A rate that began on the old start date began with the agreement; deliberate later rates stay.
-    await tx.subscriptionItemRate.updateMany({
-      where: { subscriptionItemId: { in: itemIds }, effectiveFrom: oldStart },
-      data: { effectiveFrom: newStart },
-    });
+
+    if (plan.mode === "schedule") {
+      await tx.subscriptionItemRate.updateMany({
+        where: {
+          subscriptionItemId: { in: itemIds },
+          effectiveFrom: commercialDate(UNSCHEDULED_RATE_EFFECTIVE_FROM, "rateEffectiveFrom"),
+        },
+        data: { effectiveFrom: newStart },
+      });
+    } else {
+      const oldStart = commercialDate(plan.previous.commercialStartDate, "Start date");
+      // A rate that began on the old start date began with the agreement; deliberate later rates stay.
+      await tx.subscriptionItemRate.updateMany({
+        where: { subscriptionItemId: { in: itemIds }, effectiveFrom: oldStart },
+        data: { effectiveFrom: newStart },
+      });
+    }
 
     // The recurring invoice schedule is derived from the subscription, so it follows the renewal date.
     const schedules = await tx.recurringInvoiceSchedule.updateMany({
       where: { customerSubscriptionId: subscription.id, status: { not: "ended" } },
       data: { nextIssueDate: newNext },
     });
-    // Installed devices carry the same due date as their service. Assignment due dates are
-    // stored at UTC noon, so match the old calendar day and write the new one at noon too.
-    const DAY_MS = 86_400_000;
-    const assignments = await tx.serviceAssignment.updateMany({
-      where: {
-        subscriptionItemId: { in: itemIds },
-        endDate: null,
-        status: { not: "cancelled" },
-        nextDueDate: { gte: oldNext, lt: new Date(oldNext.getTime() + DAY_MS) },
-      },
-      data: { nextDueDate: new Date(newNext.getTime() + DAY_MS / 2) },
-    });
 
-    return { plan, scheduleCount: schedules.count, assignmentCount: assignments.count };
+    let assignmentCount = 0;
+    if (plan.mode === "schedule") {
+      const started = await tx.serviceAssignment.updateMany({
+        where: {
+          subscriptionItemId: { in: itemIds },
+          endDate: null,
+          status: { not: "cancelled" },
+          startDate: null,
+        },
+        data: { startDate: newStart },
+      });
+      const due = await tx.serviceAssignment.updateMany({
+        where: {
+          subscriptionItemId: { in: itemIds },
+          endDate: null,
+          status: { not: "cancelled" },
+          nextDueDate: null,
+        },
+        data: { nextDueDate: new Date(newNext.getTime() + DAY_MS / 2) },
+      });
+      assignmentCount = Math.max(started.count, due.count);
+    } else {
+      const oldNext = commercialDate(plan.previous.nextBillingDate, "Next renewal date");
+      // Installed devices carry the same due date as their service. Assignment due dates are
+      // stored at UTC noon, so match the old calendar day and write the new one at noon too.
+      const assignments = await tx.serviceAssignment.updateMany({
+        where: {
+          subscriptionItemId: { in: itemIds },
+          endDate: null,
+          status: { not: "cancelled" },
+          nextDueDate: { gte: oldNext, lt: new Date(oldNext.getTime() + DAY_MS) },
+        },
+        data: { nextDueDate: new Date(newNext.getTime() + DAY_MS / 2) },
+      });
+      assignmentCount = assignments.count;
+    }
+
+    return { plan, scheduleCount: schedules.count, assignmentCount };
   }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
 }
