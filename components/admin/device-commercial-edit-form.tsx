@@ -12,7 +12,7 @@ import {
   DEVICE_OBJECT_TYPE_LABEL,
   DEVICE_OBJECT_TYPE_ORDER,
 } from "@/lib/admin/device-object-type";
-import { DEVICE_USAGE_PURPOSE_LABEL } from "@/lib/admin/device-usage-purpose";
+import { DEVICE_USAGE_PURPOSE_LABEL, isAssignablePurpose } from "@/lib/admin/device-usage-purpose";
 
 const inputClass =
   "mt-1 w-full rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 shadow-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/30 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-50";
@@ -43,6 +43,7 @@ export function DeviceCommercialEditForm({
   objectType,
   usagePurpose,
   tags,
+  hasOpenAssignment = false,
 }: {
   deviceId: string;
   /** Friendly name in lists (maps to `Device.label`). */
@@ -50,6 +51,7 @@ export function DeviceCommercialEditForm({
   objectType: DeviceObjectType | null;
   usagePurpose: DeviceUsagePurpose;
   tags: string[];
+  hasOpenAssignment?: boolean;
 }) {
   const [state, formAction] = useActionState(updateDeviceCommercialFields, deviceFormInitialState);
   const tagsJoined = tags.join(", ");
@@ -118,14 +120,19 @@ export function DeviceCommercialEditForm({
           defaultValue={usagePurpose}
         >
           {PURPOSE_ORDER.map((p) => (
-            <option key={p} value={p}>
+            <option
+              key={p}
+              value={p}
+              disabled={hasOpenAssignment && !isAssignablePurpose(p) && p !== usagePurpose}
+            >
               {DEVICE_USAGE_PURPOSE_LABEL[p]}
             </option>
           ))}
         </select>
         <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
-          Production devices count toward the dashboard fleet summary; internal and personal units are excluded unless
-          you include them in list filters.
+          Only production devices can be assigned to a customer. Internal, demo, field-test, and personal units stay
+          out of assignable stock
+          {hasOpenAssignment ? " — unassign first to reclassify this unit." : "."}
         </p>
       </div>
 

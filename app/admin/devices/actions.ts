@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 
 import { getSession } from "@/lib/auth/get-session";
 import { parseDeviceObjectType } from "@/lib/admin/device-object-type";
-import { parseDeviceTagsInput, parseDeviceUsagePurpose } from "@/lib/admin/device-usage-purpose";
+import { isAssignablePurpose, nonAssignablePurposeMessage, parseDeviceTagsInput, parseDeviceUsagePurpose } from "@/lib/admin/device-usage-purpose";
 import { prisma } from "@/lib/db";
 import {
   parseServicePauseDisposition,
@@ -108,6 +108,9 @@ export async function registerDevice(
   }
   if (customerId && condition === "faulty") {
     return { error: "A faulty device cannot be installed to a customer." };
+  }
+  if (customerId && !isAssignablePurpose(usagePurpose)) {
+    return { error: nonAssignablePurposeMessage(usagePurpose) };
   }
 
   let startDate: Date | null = null;
@@ -241,6 +244,16 @@ export async function updateDeviceCommercialFields(
   const objectType = parseDeviceObjectType(String(formData.get("objectType") ?? ""));
   const tags = parseDeviceTagsInput(String(formData.get("tags") ?? ""));
 
+  if (!isAssignablePurpose(usagePurpose)) {
+    const openAssignment = await prisma.serviceAssignment.findFirst({
+      where: { deviceId, endDate: null, status: { not: "cancelled" } },
+      select: { id: true },
+    });
+    if (openAssignment) {
+      return { error: "Unassign this device before changing it to internal, demo, field-test, or personal." };
+    }
+  }
+
   try {
     const updated = await prisma.device.update({
       where: { id: deviceId },
@@ -318,10 +331,13 @@ export async function assignDeviceToCustomer(
 
   const device = await prisma.device.findUnique({
     where: { id: deviceId },
-    select: { id: true, status: true, condition: true, simCardId: true },
+    select: { id: true, status: true, condition: true, simCardId: true, usagePurpose: true },
   });
   if (!device) {
     return { error: "Device not found." };
+  }
+  if (!isAssignablePurpose(device.usagePurpose)) {
+    return { error: nonAssignablePurposeMessage(device.usagePurpose) };
   }
   if (device.status !== "in_stock" || device.condition === "faulty") {
     return { error: "Only sound in-stock devices can be installed." };

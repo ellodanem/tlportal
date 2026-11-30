@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState } from "react";
+import type { DeviceUsagePurpose } from "@prisma/client";
+import { useActionState, useState } from "react";
 import { useFormStatus } from "react-dom";
 
 import { registerDevice } from "@/app/admin/devices/actions";
@@ -13,6 +14,7 @@ import {
   DEVICE_OBJECT_TYPE_ORDER,
 } from "@/lib/admin/device-object-type";
 import type { UnlinkedSimRow } from "@/lib/admin/unlinked-sim-filter";
+import { isAssignablePurpose } from "@/lib/admin/device-usage-purpose";
 import { formatPlanTerm, SUBSCRIPTION_PLAN_MONTHS } from "@/lib/subscription-options/display";
 
 const inputClass =
@@ -44,8 +46,10 @@ export function DeviceRegisterForm({
   customers: CustomerOption[];
 }) {
   const [state, formAction] = useActionState(registerDevice, deviceFormInitialState);
+  const [usagePurpose, setUsagePurpose] = useState<DeviceUsagePurpose>("customer");
   useDeviceFormActionNav(state);
   const modelsEmpty = deviceModels.length === 0;
+  const canAssignOnRegister = isAssignablePurpose(usagePurpose);
 
   return (
     <form action={formAction} className="max-w-2xl space-y-8">
@@ -180,8 +184,8 @@ export function DeviceRegisterForm({
         <div>
           <h2 className="text-sm font-semibold text-zinc-900 dark:text-zinc-50">Commercial context</h2>
           <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
-            Separate production customer hardware from internal demos, field tests, or personal devices. Defaults to
-            production; internal units are hidden from default lists and dashboard fleet counts.
+            Separate production customer hardware from internal demos, field tests, or personal devices. Only production
+            units can be assigned to a customer; internal units stay out of assignable stock.
           </p>
         </div>
 
@@ -189,7 +193,13 @@ export function DeviceRegisterForm({
           <label className="block text-sm font-medium text-zinc-700 dark:text-zinc-300" htmlFor="usagePurpose">
             Usage purpose
           </label>
-          <select id="usagePurpose" name="usagePurpose" className={inputClass} defaultValue="customer">
+          <select
+            id="usagePurpose"
+            name="usagePurpose"
+            className={inputClass}
+            value={usagePurpose}
+            onChange={(event) => setUsagePurpose(event.target.value as DeviceUsagePurpose)}
+          >
             <option value="customer">Production (customer)</option>
             <option value="internal_demo">Internal demo</option>
             <option value="field_test">Field test</option>
@@ -232,6 +242,9 @@ export function DeviceRegisterForm({
           <h2 className="text-sm font-semibold text-zinc-900 dark:text-zinc-50">Installation intent (optional)</h2>
           <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
             Registration defaults to <strong>in stock</strong>. Choosing a customer creates an explicit legacy hardware assignment only; it never starts billing or a new commercial service.
+            {!canAssignOnRegister
+              ? " Internal, demo, field-test, and personal devices cannot be assigned — they stay in stock."
+              : null}
           </p>
         </div>
 
@@ -239,13 +252,21 @@ export function DeviceRegisterForm({
           <label className="block text-sm font-medium text-zinc-700 dark:text-zinc-300" htmlFor="customerId">
             Customer
           </label>
-          <select id="customerId" name="customerId" className={inputClass} defaultValue="">
+          <select
+            id="customerId"
+            name="customerId"
+            className={inputClass}
+            defaultValue=""
+            disabled={!canAssignOnRegister}
+          >
             <option value="">Keep in stock (unassigned)</option>
-            {customers.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.label}
-              </option>
-            ))}
+            {canAssignOnRegister
+              ? customers.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.label}
+                  </option>
+                ))
+              : null}
           </select>
           {customers.length === 0 ? (
             <p className="mt-1 text-xs text-zinc-500">

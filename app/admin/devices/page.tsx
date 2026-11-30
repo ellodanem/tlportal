@@ -1,7 +1,7 @@
 import Link from "next/link";
 
 import { DevicesTableClient } from "@/components/admin/devices-table-client";
-import { mapDeviceToListRow } from "@/lib/admin/device-list";
+import { isDeviceReadyToAssign, mapDeviceToListRow } from "@/lib/admin/device-list";
 import { prisma } from "@/lib/db";
 
 export default async function AdminDevicesPage() {
@@ -33,7 +33,7 @@ export default async function AdminDevicesPage() {
 
   const rows = devices.map((d) => mapDeviceToListRow(d));
   const assigned = rows.filter((row) => row.assignedCustomer).length;
-  const ready = rows.filter((row) => row.status === "in_stock" && row.condition !== "faulty" && !row.assignedCustomer).length;
+  const ready = rows.filter((row) => isDeviceReadyToAssign(row)).length;
   const attention = rows.filter((row) => row.condition === "faulty" || ["lost", "suspended"].includes(row.status)).length;
 
   return (
@@ -62,7 +62,7 @@ export default async function AdminDevicesPage() {
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {[
           ["Total registered", rows.length, "Recorded hardware"],
-          ["Ready to assign", ready, "In stock, sound, and unassigned"],
+          ["Ready to assign", ready, "Production units in stock, sound, and unassigned"],
           ["Assigned", assigned, "Current installations"],
           ["Needs attention", attention, "Faulty, lost, or suspended"],
         ].map(([label, value, hint]) => (

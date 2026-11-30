@@ -6362,3 +6362,15 @@ Local, append-only log of **git commits** and **pushes** for Track Lucia / TL Po
 - Hook runs before upload; if the push fails, this entry still exists (edit or add a follow-up note).
 - Pushed `e07cef7..5690be2` to origin/main.
 
+
+### 2026-11-30 21:44 UTC — commit `5b5ea98`
+
+- feat(subscriptions): allow draft start dates until install
+- Agent notes: New-subscription Customize can check “Set start date after install” so a draft saves with hardware and no commercial dates. Start date is required before activation or card collection; the draft checklist/Billing tab is the first-time setter. Unscheduled rates use a 1970-01-01 placeholder that is rewritten when dates are saved.
+
+
+### 2026-11-30 21:44 UTC — pre-push (`main` → origin) @ `5b5ea98`
+
+- Hook runs before upload; if the push fails, this entry still exists (edit or add a follow-up note).
+- Pushed `5690be2..5b5ea98` to origin/main.
+

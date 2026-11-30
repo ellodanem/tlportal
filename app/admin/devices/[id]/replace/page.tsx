@@ -11,7 +11,7 @@ export default async function ReplaceDevicePage({ params }: { params: Promise<{ 
   const [device, assignment, replacements, availableSims] = await Promise.all([
     prisma.device.findUnique({ where: { id }, include: { deviceModel: { select: { name: true } }, simCard: { select: { id: true, iccid: true } } } }),
     prisma.serviceAssignment.findFirst({ where: { deviceId: id, endDate: null, status: { not: "cancelled" } }, select: { id: true, status: true, subscriptionItemId: true, customer: { select: { company: true, firstName: true, lastName: true } } } }),
-    prisma.device.findMany({ where: { id: { not: id }, status: "in_stock", condition: { not: "faulty" }, serviceAssignments: { none: { endDate: null, status: { not: "cancelled" } } } }, orderBy: [{ deviceModel: { name: "asc" } }, { imei: "asc" }], select: { id: true, imei: true, label: true, condition: true, deviceModel: { select: { name: true } }, simCard: { select: { id: true, iccid: true } } } }),
+    prisma.device.findMany({ where: { id: { not: id }, usagePurpose: "customer", status: "in_stock", condition: { not: "faulty" }, serviceAssignments: { none: { endDate: null, status: { not: "cancelled" } } } }, orderBy: [{ deviceModel: { name: "asc" } }, { imei: "asc" }], select: { id: true, imei: true, label: true, condition: true, deviceModel: { select: { name: true } }, simCard: { select: { id: true, iccid: true } } } }),
     fetchSimsAvailableForDeviceSwap(),
   ]);
   if (!device) notFound();

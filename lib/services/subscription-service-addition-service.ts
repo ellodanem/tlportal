@@ -335,6 +335,7 @@ export async function getServiceAdditionContext(subscriptionId: string): Promise
   const [devices, assignments] = await Promise.all([
     prisma.device.findMany({
       where: {
+        usagePurpose: "customer",
         status: { notIn: ["decommissioned", "lost"] },
         OR: [
           { serviceAssignments: { none: { endDate: null, status: { not: "cancelled" } } } },
@@ -346,7 +347,7 @@ export async function getServiceAdditionContext(subscriptionId: string): Promise
       take: 500,
     }),
     prisma.serviceAssignment.findMany({
-      where: { customerId: subscription.customerId, ...reclaimableOpenAssignmentWhere },
+      where: { customerId: subscription.customerId, ...reclaimableOpenAssignmentWhere, device: { usagePurpose: "customer" } },
       orderBy: [{ startDate: "asc" }, { id: "asc" }],
       select: { id: true, device: { select: { label: true, deviceModel: { select: { name: true } } } } },
     }),

@@ -30,6 +30,7 @@ export default async function NewCanonicalSubscriptionPage({
     }),
     prisma.device.findMany({
       where: {
+        usagePurpose: "customer",
         status: { notIn: ["decommissioned", "lost"] },
         serviceAssignments: { none: { endDate: null, status: { not: "cancelled" } } },
       },
@@ -55,7 +56,7 @@ export default async function NewCanonicalSubscriptionPage({
     }),
     // Installed at the customer and free to join a new agreement: unlinked, or still on an ended service.
     prisma.serviceAssignment.findMany({
-      where: { ...reclaimableOpenAssignmentWhere, status: { in: ["active", "due_soon", "overdue"] }, customer: { archivedAt: null } },
+      where: { ...reclaimableOpenAssignmentWhere, status: { in: ["active", "due_soon", "overdue"] }, customer: { archivedAt: null }, device: { usagePurpose: "customer" } },
       orderBy: [{ startDate: "asc" }, { createdAt: "asc" }],
       select: {
         id: true,

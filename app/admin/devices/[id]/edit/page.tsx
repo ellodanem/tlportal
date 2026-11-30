@@ -20,6 +20,7 @@ import { SectionTabs } from "@/components/admin/section-tabs";
 import { customerDisplayName } from "@/lib/admin/customer-list";
 import { activeCustomerWhere } from "@/lib/admin/active-customer-filter";
 import { DEVICE_STATUS_LABEL } from "@/lib/admin/device-status-labels";
+import { isAssignablePurpose, nonAssignablePurposeMessage } from "@/lib/admin/device-usage-purpose";
 import { fetchSimsAvailableForDeviceSwap } from "@/lib/admin/sims-available-for-device";
 import { parseQueryTab } from "@/lib/admin/query-tab";
 import { SERVICE_PAUSE_REASON_LABEL } from "@/lib/domain/service-pause";
@@ -133,7 +134,7 @@ export default async function EditDeviceCommercialPage({ params, searchParams }:
       take: 12,
     }),
     prisma.device.findMany({
-      where: { id: { not: id }, status: "in_stock", condition: { not: "faulty" }, serviceAssignments: { none: { endDate: null, status: { not: "cancelled" } } } },
+      where: { id: { not: id }, usagePurpose: "customer", status: "in_stock", condition: { not: "faulty" }, serviceAssignments: { none: { endDate: null, status: { not: "cancelled" } } } },
       orderBy: [{ deviceModel: { name: "asc" } }, { imei: "asc" }],
       select: { id: true, imei: true, label: true, deviceModel: { select: { name: true } }, simCard: { select: { iccid: true } } },
     }),
@@ -146,7 +147,10 @@ export default async function EditDeviceCommercialPage({ params, searchParams }:
   const title = device.label?.trim() || device.imei;
   const customers = customerRows.map((c) => ({ id: c.id, label: customerDisplayName(c) }));
   const canAssign =
-    !openAssignment && device.status !== "decommissioned" && device.status !== "lost";
+    !openAssignment &&
+    device.status !== "decommissioned" &&
+    device.status !== "lost" &&
+    isAssignablePurpose(device.usagePurpose);
   const isPaused = openAssignment?.status === "suspended";
   const isCanonicalAssignment = Boolean(openAssignment?.subscriptionItemId);
   const setupCommands = device.deviceModel.setupCommands.map((command) => ({
@@ -356,7 +360,9 @@ export default async function EditDeviceCommercialPage({ params, searchParams }:
                 </>
               ) : (
                 <p className="mt-2 text-sm text-zinc-600 dark:text-zinc-400">
-                  Devices marked decommissioned or lost cannot be assigned to a customer.
+                  {device.status === "decommissioned" || device.status === "lost"
+                    ? "Devices marked decommissioned or lost cannot be assigned to a customer."
+                    : `${nonAssignablePurposeMessage(device.usagePurpose)} Set usage purpose to Production on the Details tab first if this unit should go into the customer fleet.`}
                 </p>
               )}
             </section>
@@ -382,6 +388,7 @@ export default async function EditDeviceCommercialPage({ params, searchParams }:
               objectType={device.objectType}
               usagePurpose={device.usagePurpose}
               tags={device.tags}
+              hasOpenAssignment={Boolean(openAssignment)}
             />
           </div>
         </section>

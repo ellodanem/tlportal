@@ -3,7 +3,7 @@ import type { DeviceObjectType, DeviceStatus, DeviceUsagePurpose } from "@prisma
 import { customerDisplayName, customerInitials } from "@/lib/admin/customer-list";
 import { DEVICE_OBJECT_TYPE_LABEL } from "@/lib/admin/device-object-type";
 import { DEVICE_STATUS_LABEL } from "@/lib/admin/device-status-labels";
-import { DEVICE_USAGE_PURPOSE_LABEL } from "@/lib/admin/device-usage-purpose";
+import { DEVICE_USAGE_PURPOSE_LABEL, isAssignablePurpose } from "@/lib/admin/device-usage-purpose";
 
 export type DeviceListRow = {
   id: string;
@@ -39,6 +39,16 @@ export function modelInitials(manufacturer: string | null, modelName: string): s
     return (parts[0]![0]! + parts[1]![0]!).toUpperCase();
   }
   return modelName.slice(0, 2).toUpperCase() || "?";
+}
+
+/** In-stock, sound, unassigned production hardware — the only units offered for assignment. */
+export function isDeviceReadyToAssign(row: Pick<DeviceListRow, "status" | "condition" | "assignedCustomer" | "usagePurpose">): boolean {
+  return (
+    isAssignablePurpose(row.usagePurpose) &&
+    row.status === "in_stock" &&
+    row.condition !== "faulty" &&
+    !row.assignedCustomer
+  );
 }
 
 export function deviceMatchesSearchQuery(row: DeviceListRow, qRaw: string): boolean {

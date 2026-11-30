@@ -2,6 +2,7 @@ import "server-only";
 
 import { Prisma } from "@prisma/client";
 
+import { isAssignablePurpose, nonAssignablePurposeMessage } from "@/lib/admin/device-usage-purpose";
 import { prisma } from "@/lib/db";
 import { replaceSubscriptionItemHardwareInTransaction } from "@/lib/services/canonical-subscription-application-service";
 
@@ -76,9 +77,12 @@ export async function replaceDeviceForExistingAssignment(input: {
 
     const replacement = await tx.device.findUnique({
       where: { id: input.replacementDeviceId },
-      select: { id: true, status: true, condition: true, simCardId: true },
+      select: { id: true, status: true, condition: true, simCardId: true, usagePurpose: true },
     });
     if (!replacement) throw new DeviceAssignmentOperationError("Replacement device was not found.");
+    if (!isAssignablePurpose(replacement.usagePurpose)) {
+      throw new DeviceAssignmentOperationError(nonAssignablePurposeMessage(replacement.usagePurpose));
+    }
     if (replacement.status !== "in_stock" || replacement.condition === "faulty") {
       throw new DeviceAssignmentOperationError("Replacement device must be a sound in-stock device.");
     }

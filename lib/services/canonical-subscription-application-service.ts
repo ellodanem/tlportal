@@ -7,6 +7,7 @@ import {
   type SubscriptionRateClassification,
 } from "@prisma/client";
 
+import { isAssignablePurpose, nonAssignablePurposeMessage } from "@/lib/admin/device-usage-purpose";
 import { prisma } from "@/lib/db";
 import {
   CanonicalSubscriptionValidationError,
@@ -225,9 +226,13 @@ async function validateAssignmentForItem(
       status: true,
       endDate: true,
       subscriptionItem: { select: { status: true } },
+      device: { select: { usagePurpose: true } },
     },
   });
   if (!assignment) validation("ASSIGNMENT_NOT_FOUND", "Service assignment not found.");
+  if (!isAssignablePurpose(assignment.device.usagePurpose)) {
+    validation("DEVICE_UNAVAILABLE", nonAssignablePurposeMessage(assignment.device.usagePurpose));
+  }
   const blocker = openAssignmentJoinBlocker({
     assignmentCustomerId: assignment.customerId,
     expectedCustomerId,
@@ -249,10 +254,13 @@ export async function createAssignmentForAvailableDeviceInTransaction(
 ): Promise<string> {
   const device = await tx.device.findUnique({
     where: { id: input.deviceId },
-    select: { id: true, status: true, simCardId: true },
+    select: { id: true, status: true, simCardId: true, usagePurpose: true },
   });
   if (!device || ["decommissioned", "lost"].includes(device.status)) {
     validation("DEVICE_UNAVAILABLE", "A selected device is unavailable for assignment.");
+  }
+  if (!isAssignablePurpose(device.usagePurpose)) {
+    validation("DEVICE_UNAVAILABLE", nonAssignablePurposeMessage(device.usagePurpose));
   }
   const openAssignment = await tx.serviceAssignment.findFirst({
     where: { deviceId: device.id, endDate: null, status: { not: "cancelled" } },

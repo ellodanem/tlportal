@@ -30,6 +30,15 @@ export function isCustomerPurpose(purpose: DeviceUsagePurpose): boolean {
   return purpose === "customer";
 }
 
+/** Only production (customer) hardware can be assigned or used as replacement stock. */
+export function isAssignablePurpose(purpose: DeviceUsagePurpose): boolean {
+  return isCustomerPurpose(purpose);
+}
+
+export function nonAssignablePurposeMessage(purpose: DeviceUsagePurpose): string {
+  return `${DEVICE_USAGE_PURPOSE_LABEL[purpose]} devices cannot be assigned to a customer.`;
+}
+
 export function devicePurposeMatchesScope(
   purpose: DeviceUsagePurpose,
   scope: DevicePurposeScope,
