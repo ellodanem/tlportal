@@ -6338,3 +6338,15 @@ Local, append-only log of **git commits** and **pushes** for Track Lucia / TL Po
 - Hook runs before upload; if the push fails, this entry still exists (edit or add a follow-up note).
 - Pushed `92ac7a3..5c004ed` to origin/main.
 
+
+### 2026-11-30 15:41 UTC — commit `e07cef7`
+
+- fix(register): hide plan prices on the public subscription dropdown
+- Agent notes: Public `/register` dropdown lists term only (1/3/4/6/12 months). Admin still shows XCD amounts.
+
+
+### 2026-11-30 15:41 UTC — pre-push (`main` → origin) @ `e07cef7`
+
+- Hook runs before upload; if the push fails, this entry still exists (edit or add a follow-up note).
+- Pushed `5c004ed..e07cef7` to origin/main.
+
