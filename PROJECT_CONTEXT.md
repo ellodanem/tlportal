@@ -6326,3 +6326,15 @@ Local, append-only log of **git commits** and **pushes** for Track Lucia / TL Po
 - Hook runs before upload; if the push fails, this entry still exists (edit or add a follow-up note).
 - Pushed `348c1d6..92ac7a3` to origin/main.
 
+
+### 2026-11-29 11:53 UTC — commit `5c004ed`
+
+- fix(billing): infer schedule billing anchors for automatic migration
+- Agent notes: Manual schedule proposals now get `billingAnchorDate` one interval before next issue so automatic migration can select them. Automatic-migration test seeds catalog prices and cleans leftover fixtures. Integration cleanup deletes pilot activations instead of nulling both source FKs.
+
+
+### 2026-11-29 11:53 UTC — pre-push (`main` → origin) @ `5c004ed`
+
+- Hook runs before upload; if the push fails, this entry still exists (edit or add a follow-up note).
+- Pushed `92ac7a3..5c004ed` to origin/main.
+

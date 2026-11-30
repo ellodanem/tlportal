@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 
 import { RegistrationForm } from "@/components/register/registration-form";
 import { prisma } from "@/lib/db";
-import { formatSubscriptionChoiceLabel } from "@/lib/subscription-options/display";
+import { formatPlanTerm } from "@/lib/subscription-options/display";
 import { ensureSubscriptionPlanRows } from "@/lib/subscription-options/ensure-plans";
 
 export const metadata: Metadata = {
@@ -18,11 +18,11 @@ export default async function RegisterPage() {
   const rows = await prisma.subscriptionOption.findMany({
     where: { isActive: true },
     orderBy: { durationMonths: "asc" },
-    select: { id: true, durationMonths: true, priceXcd: true },
+    select: { id: true, durationMonths: true },
   });
   const subscriptionOptions = rows.map((o) => ({
     id: o.id,
-    displayLabel: formatSubscriptionChoiceLabel(o.durationMonths, o.priceXcd),
+    displayLabel: formatPlanTerm(o.durationMonths),
   }));
 
   return (
