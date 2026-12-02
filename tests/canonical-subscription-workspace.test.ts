@@ -172,7 +172,7 @@ test("summary counts subscription records, active subscriptions, existing MRR an
     sub({ customerId: "legacy", customer: "Legacy Co", controlMode: "legacy", lifecycleStatus: "active" }),
   ];
   const metrics = computeWorkspaceMetrics(rows);
-  assert.equal(metrics.totalCount, 7, "legacy rows are not canonical subscriptions; services are never counted");
+  assert.equal(metrics.totalCount, 6, "legacy and ended rows stay off the headline count; services are never counted");
   // Plastic x2 + Late Co are operational (canonical + active). Draft/shadow/paused/ended are not.
   assert.equal(metrics.activeCount, 3);
   // 660/12 + 30 + 120 = 205.00, using the existing normalised MRR on each row.
@@ -236,7 +236,7 @@ test("status filters map to canonical statuses and share the summary definitions
     sub({ id: "setup", customerId: "5", customer: "E", lifecycleStatus: "draft" }),
   ];
   const ids = (status: WorkspaceQuery["status"]) => workspace(rows, { status }).groups.flatMap((group) => group.rows.map((row) => row.id)).sort();
-  assert.deepEqual(ids("all"), ["active", "alert", "ended", "paused", "setup"]);
+  assert.deepEqual(ids("all"), ["active", "alert", "paused", "setup"]);
   assert.deepEqual(ids("active"), ["active", "alert"]);
   assert.deepEqual(ids("attention"), ["alert", "setup"]);
   assert.deepEqual(ids("paused"), ["paused"]);

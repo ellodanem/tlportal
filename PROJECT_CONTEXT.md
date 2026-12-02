@@ -6386,3 +6386,15 @@ Local, append-only log of **git commits** and **pushes** for Track Lucia / TL Po
 - Hook runs before upload; if the push fails, this entry still exists (edit or add a follow-up note).
 - Pushed `5b5ea98..5b46101` to origin/main.
 
+
+### 2026-11-30 22:28 UTC — commit `9e7b697`
+
+- fix(subscriptions): restore card-on-file timestamp after start-date change
+- Agent notes: Restored `now` in card-on-file Checkout completion so TypeScript passes. The start-date checkbox is a green “Set start date after install” row on Customize, above the date fields.
+
+
+### 2026-11-30 22:28 UTC — pre-push (`main` → origin) @ `9e7b697`
+
+- Hook runs before upload; if the push fails, this entry still exists (edit or add a follow-up note).
+- Pushed `5b46101..9e7b697` to origin/main.
+

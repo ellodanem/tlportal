@@ -206,7 +206,8 @@ export function formatWorkspaceDate(value: Date | null): string | null {
 
 function matchesStatus(row: CanonicalSubscriptionAdminRow, status: WorkspaceStatusFilter): boolean {
   switch (status) {
-    case "all": return true;
+    // The working list. Ended and canceled records stay on Ended / history.
+    case "all": return !row.historical;
     // Same predicate as the Active Subscriptions summary figure.
     case "active": return isOperationalCanonicalSubscription(row);
     case "attention": return subscriptionNeedsAttention(row);
@@ -236,7 +237,7 @@ function matchesText(row: CanonicalSubscriptionAdminRow, tokens: string[]): bool
 export type WorkspaceGroup = {
   customerId: string;
   customer: string;
-  /** Canonical subscriptions this customer has in total, before any filter. */
+  /** Canonical subscriptions for this customer that the current list is choosing among. Ended records count only when a filter is applied. */
   totalSubscriptionCount: number;
   /** Subscriptions that match the current search and filters. */
   rows: CanonicalSubscriptionAdminRow[];
@@ -262,7 +263,8 @@ export function computeWorkspaceMetrics(rows: CanonicalSubscriptionAdminRow[]): 
   const currencies = [...new Set(operational.map((row) => row.currency).filter(Boolean))].sort();
   const mrr = operational.reduce((sum, row) => sum.plus(new Prisma.Decimal(row.normalizedMrr ?? 0)), new Prisma.Decimal(0));
   return {
-    totalCount: canonical.length,
+    // Ended records stay on the history filter, so the headline count matches the default list.
+    totalCount: canonical.filter((row) => !row.historical).length,
     activeCount: operational.length,
     activeDeviceCount: 0,
     needsAttentionCount: canonical.filter(subscriptionNeedsAttention).length,
@@ -349,11 +351,16 @@ export function buildSubscriptionWorkspace(
 ): WorkspaceResult {
   // Legacy rows are not canonical subscriptions; they stay on their existing pages.
   const rows = allRows.filter((row) => row.controlMode !== "legacy");
+  const status = query.status ?? "all";
+  // On the working list, ended records are not a hidden filter result. Other filters still
+  // count them so "1 of 2 subscriptions" stays true when staff narrow the list.
   const totals = new Map<string, number>();
-  for (const row of rows) totals.set(row.customerId, (totals.get(row.customerId) ?? 0) + 1);
+  for (const row of rows) {
+    if (status === "all" && row.historical) continue;
+    totals.set(row.customerId, (totals.get(row.customerId) ?? 0) + 1);
+  }
 
   const tokens = (query.query ?? "").toLowerCase().split(/\s+/).filter(Boolean);
-  const status = query.status ?? "all";
   const matching = rows.filter((row) =>
     (!query.customerId || row.customerId === query.customerId) &&
     matchesText(row, tokens) && matchesStatus(row, status) && matchesCadence(row, query.cadence));

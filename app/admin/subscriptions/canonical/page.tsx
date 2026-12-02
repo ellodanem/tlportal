@@ -105,7 +105,7 @@ export default async function SubscriptionsPage({ searchParams }: Props) {
     </header>
 
     <section aria-label="Subscription summary" className="grid gap-px overflow-hidden rounded-2xl border border-zinc-200 bg-zinc-100 shadow-sm sm:grid-cols-2 lg:grid-cols-4 dark:border-zinc-800 dark:bg-zinc-800">
-      <Link href={href({})} className={`${TILE_LINK}`} title="Subscription records, not customers or services. Click to clear filters.">
+      <Link href={href({})} className={`${TILE_LINK}`} title="Current subscription records, not customers or services. Ended subscriptions are under Ended / history. Click to clear filters.">
         <SummaryIcon tone="bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300" path="M7 3h8l4 4v14H7zM14 3v5h5M10 13h6M10 17h6" />
         <div><p className={LABEL}>Total subscriptions</p><p className={VALUE}>{metrics.totalCount}</p></div>
       </Link>
