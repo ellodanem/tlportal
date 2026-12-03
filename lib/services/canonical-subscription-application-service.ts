@@ -1102,6 +1102,71 @@ const openAssignmentOnItem = {
   status: { not: "cancelled" as const },
 };
 
+/**
+ * Put the first tracker on a service that has none. A device from stock gets a new
+ * installation dated `assignedOn`; a tracker already installed for this customer is
+ * linked as-is and keeps its original start date. Rates, invoices and billing dates
+ * are not touched.
+ */
+export async function assignDeviceToCanonicalService(input: {
+  subscriptionItemId: string;
+  deviceId: string;
+  assignedOn: string;
+}): Promise<{ assignmentId: string; deviceId: string; simCardId: string | null }> {
+  const assignedOn = commercialDate(input.assignedOn, "assignedOn");
+  return prisma.$transaction(async (tx) => {
+    const item = await tx.subscriptionItem.findUnique({
+      where: { id: input.subscriptionItemId },
+      select: { id: true, status: true, customerSubscriptionId: true },
+    });
+    if (!item) validation("ITEM_NOT_FOUND", "Subscription item not found.");
+    if (["ended", "canceled"].includes(item.status)) {
+      validation("ITEM_CLOSED", "A closed service cannot receive a tracker.");
+    }
+    const subscription = await requireEditableSubscription(tx, item.customerSubscriptionId);
+    if (subscription.lifecycleStatus && ["ended", "canceled"].includes(subscription.lifecycleStatus)) {
+      validation("SUBSCRIPTION_CLOSED", "A closed subscription cannot receive a tracker.");
+    }
+    const current = await tx.serviceAssignment.findFirst({
+      where: { subscriptionItemId: item.id, ...openAssignmentOnItem },
+      select: { id: true },
+    });
+    if (current) {
+      validation("ASSIGNMENT_CONFLICT", "This service already has a tracker. Replace it instead.");
+    }
+
+    const existing = await tx.serviceAssignment.findFirst({
+      where: { deviceId: input.deviceId, ...openAssignmentOnItem },
+      select: { id: true, startDate: true },
+    });
+    const assignmentId = await createAssignmentForAvailableDeviceInTransaction(tx, {
+      customerId: subscription.customerId,
+      deviceId: input.deviceId,
+      startDate: assignedOn,
+      nextDueDate: subscription.nextBillingDate,
+      intervalMonths: subscription.billingIntervalMonths,
+    });
+    await tx.serviceAssignment.update({
+      where: { id: assignmentId },
+      data: {
+        subscriptionItemId: item.id,
+        // A brand-new installation is dated today (or the date staff chose). An existing
+        // installation keeps the date it was already installed.
+        ...(existing?.startDate ? {} : { startDate: assignedOn }),
+      },
+    });
+    const linked = await tx.serviceAssignment.findUnique({
+      where: { id: assignmentId },
+      select: { deviceId: true, simCardId: true },
+    });
+    return {
+      assignmentId,
+      deviceId: linked?.deviceId ?? input.deviceId,
+      simCardId: linked?.simCardId ?? null,
+    };
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+}
+
 async function moveOpenAssignmentsToSuccessor(
   tx: Prisma.TransactionClient,
   sourceItemId: string,

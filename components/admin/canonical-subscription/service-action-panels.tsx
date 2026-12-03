@@ -1,10 +1,12 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useActionState, useEffect, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from "react";
 
 import {
   adoptPredecessorHardwareAction,
+  assignCanonicalServiceDeviceAction,
   recordCanonicalAssetLossAction,
   removeCanonicalServiceForVehicleSaleAction,
   transferCanonicalServiceAction,
@@ -17,6 +19,7 @@ import {
   ChevronRightIcon,
   PauseIcon,
   PersonIcon,
+  PinIcon,
   PlayIcon,
   RefreshIcon,
   SimIcon,
@@ -40,6 +43,7 @@ import type { ServiceActionAvailability } from "@/lib/domain/canonical-service-p
 import { SERVICE_PAUSE_DISPOSITION_LABEL } from "@/lib/domain/service-pause";
 
 type Option = { id: string; label: string };
+type AssignableDevice = { id: string; label: string; imei: string; simLabel: string | null; iccid: string | null };
 type Step = "edit" | "review";
 
 const initialState: CanonicalSubscriptionFormState = {};
@@ -494,6 +498,137 @@ export function OtherServiceActions(props: OtherServiceActionsProps) {
   );
 }
 
+// ---- Assign the first tracker --------------------------------------------------------------------
+
+function AssignableDevicePicker({ devices, value, onChange }: { devices: AssignableDevice[]; value: string; onChange: (id: string) => void }) {
+  const [query, setQuery] = useState("");
+  const needle = query.trim().toLowerCase();
+  const visible = needle
+    ? devices.filter((device) => `${device.label} ${device.imei} ${device.simLabel ?? ""} ${device.iccid ?? ""}`.toLowerCase().includes(needle))
+    : devices;
+  return (
+    <div>
+      <input type="hidden" name="deviceId" value={value} />
+      <input
+        type="search"
+        value={query}
+        onChange={(event) => setQuery(event.target.value)}
+        onKeyDown={(event) => { if (event.key === "Enter") event.preventDefault(); }}
+        placeholder="Search by name, IMEI or SIM"
+        aria-label="Search available trackers"
+        className={inputClass}
+      />
+      <ul role="listbox" aria-label="Available trackers" className="mt-2 max-h-64 overflow-y-auto overscroll-contain rounded-lg border border-zinc-200 dark:border-zinc-700">
+        {visible.length ? visible.map((device) => {
+          const selected = device.id === value;
+          return (
+            <li key={device.id} role="option" aria-selected={selected}>
+              <button
+                type="button"
+                onClick={() => onChange(device.id)}
+                className={`flex min-h-11 w-full flex-col items-start px-3 py-2 text-left text-sm sm:flex-row sm:items-center sm:justify-between sm:gap-3 ${selected ? "bg-emerald-50 font-semibold text-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-100" : "hover:bg-zinc-50 dark:hover:bg-zinc-800"}`}
+              >
+                <span className="min-w-0 break-words">{device.label} <span className="text-xs font-normal text-zinc-500">· {device.imei}</span></span>
+                <span className="text-xs font-normal text-zinc-500">{device.simLabel ?? device.iccid ?? "no SIM"}</span>
+              </button>
+            </li>
+          );
+        }) : <li className="px-3 py-4 text-center text-sm text-zinc-500">{query ? `No trackers match “${query}”.` : "No trackers match."}</li>}
+      </ul>
+    </div>
+  );
+}
+
+function AssignTrackerDialog({ subscriptionId, itemId, devices, defaultAssignedOn, fallbackFocusId, onClose }: {
+  subscriptionId: string;
+  itemId: string;
+  devices: AssignableDevice[];
+  defaultAssignedOn: string;
+  fallbackFocusId: string;
+  onClose: () => void;
+}) {
+  const router = useRouter();
+  const [state, action, pending] = useActionState(assignCanonicalServiceDeviceAction, initialState);
+  const guard = useSingleSubmit(state);
+  const [deviceId, setDeviceId] = useState("");
+  // Refresh only after the confirmation is dismissed. Refreshing on success would unmount this
+  // dialog, because the page then has a tracker and no longer renders Assign tracker.
+  const close = () => {
+    const succeeded = Boolean(state.message);
+    onClose();
+    if (succeeded) router.refresh();
+  };
+
+  return (
+    <ServiceActionDialog title="Assign tracker" description="Link a tracker to this service. Its SIM comes with it. The price and billing dates stay the same." size="lg" busy={pending} fallbackFocusId={fallbackFocusId} onClose={close}>
+      {state.message ? <SuccessPanel state={state} onClose={close} /> : (
+        <form action={action} onSubmit={guard}>
+          <input type="hidden" name="subscriptionId" value={subscriptionId} />
+          <input type="hidden" name="subscriptionItemId" value={itemId} />
+          {devices.length ? (
+            <AssignableDevicePicker devices={devices} value={deviceId} onChange={setDeviceId} />
+          ) : (
+            <p className="rounded-lg bg-zinc-50 px-3 py-3 text-sm text-zinc-700 dark:bg-zinc-950 dark:text-zinc-300">
+              No trackers are available. Register one under Devices, or use a tracker already installed for this customer that is not on a live service.{" "}
+              <a href="/admin/devices" target="_blank" rel="noopener noreferrer" className="font-semibold text-emerald-700 underline-offset-2 hover:underline dark:text-emerald-400">Open Devices ↗</a>
+            </p>
+          )}
+          <label className="mt-4 block text-sm font-medium">
+            Installed on
+            <input required type="date" name="assignedOn" defaultValue={defaultAssignedOn} className={inputClass} />
+            <span className="mt-1 block text-xs font-normal text-zinc-500">A tracker already installed for this customer keeps its original date.</span>
+          </label>
+          <Feedback state={state} />
+          <Footer>
+            <button type="button" onClick={onClose} className={secondaryButton}>Cancel</button>
+            <button type="submit" disabled={pending || !deviceId} className={primaryButton}>{pending ? "Assigning…" : "Assign tracker"}</button>
+          </Footer>
+        </form>
+      )}
+    </ServiceActionDialog>
+  );
+}
+
+export function AssignTrackerButton({
+  variant,
+  subscriptionId,
+  itemId,
+  devices,
+  defaultAssignedOn,
+  availability,
+  describedBy,
+}: {
+  variant: "primary" | "inline";
+  subscriptionId: string;
+  itemId: string;
+  devices: AssignableDevice[];
+  defaultAssignedOn: string;
+  availability: ServiceActionAvailability;
+  describedBy?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const buttonId = `${variant === "primary" ? "assign-action" : "assign-field"}-${itemId}`;
+  if (variant === "inline" && !availability.enabled) return null;
+  return (
+    <>
+      <button
+        id={buttonId}
+        type="button"
+        disabled={!availability.enabled}
+        aria-haspopup={availability.enabled ? "dialog" : undefined}
+        aria-describedby={availability.enabled ? undefined : describedBy}
+        onClick={() => setOpen(true)}
+        className={variant === "primary" ? primaryButton : "mt-1 inline-flex min-h-11 items-center text-left text-sm font-semibold text-emerald-700 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 dark:text-emerald-400"}
+      >
+        {variant === "primary" ? <><PinIcon className="size-4" />Assign tracker</> : "Assign tracker"}
+      </button>
+      {open ? (
+        <AssignTrackerDialog subscriptionId={subscriptionId} itemId={itemId} devices={devices} defaultAssignedOn={defaultAssignedOn} fallbackFocusId={buttonId} onClose={() => setOpen(false)} />
+      ) : null}
+    </>
+  );
+}
+
 // ---- Quick actions: replace tracker, swap SIM, manage rate ---------------------------------------
 
 function ReplaceTrackerDialog({ subscriptionId, itemId, deviceId, trackerLabel, replacementAssignments, fallbackFocusId, onClose }: {
@@ -555,13 +690,15 @@ export type ServiceQuickActionsProps = {
   itemId: string;
   serviceLabel: string;
   device: { id: string; label: string } | null;
+  availableDevices: AssignableDevice[];
+  defaultAssignedOn: string;
   replacementAssignments: Option[];
   nextBillingDate: string;
   currentAmount: string;
   currency: string;
   currentRateText: string;
   scheduledRateText: string | null;
-  availability: { replaceTracker: ServiceActionAvailability; swapSim: ServiceActionAvailability; manageRate: ServiceActionAvailability };
+  availability: { assignTracker: ServiceActionAvailability; replaceTracker: ServiceActionAvailability; swapSim: ServiceActionAvailability; manageRate: ServiceActionAvailability };
 };
 
 export function ServiceQuickActions(props: ServiceQuickActionsProps) {
@@ -571,7 +708,11 @@ export function ServiceQuickActions(props: ServiceQuickActionsProps) {
   const replaceId = `replace-action-${props.itemId}`;
   const rateId = `rate-action-${props.itemId}`;
   const reasonsId = `quick-action-reasons-${props.itemId}`;
-  const reasons = [...new Set([availability.replaceTracker.reason, availability.swapSim.reason, availability.manageRate.reason].filter((reason): reason is string => Boolean(reason)))];
+  const reasons = [...new Set([
+    device ? availability.replaceTracker.reason : availability.assignTracker.reason,
+    availability.swapSim.reason,
+    availability.manageRate.reason,
+  ].filter((reason): reason is string => Boolean(reason)))];
   const canReplace = availability.replaceTracker.enabled && device;
   const canSwap = availability.swapSim.enabled && device;
   const describedBy = reasons.length ? reasonsId : undefined;
@@ -580,10 +721,14 @@ export function ServiceQuickActions(props: ServiceQuickActionsProps) {
     <div>
       <h3 className="text-sm font-semibold">Quick actions</h3>
       <div className="mt-3 grid gap-2 sm:grid-cols-3">
-        {canReplace && props.replacementAssignments.length === 0 ? (
-          <Link id={replaceId} href={`/admin/devices/${device.id}/replace`} className={primaryButton}><RefreshIcon className="size-4" />Replace tracker</Link>
+        {device ? (
+          canReplace && props.replacementAssignments.length === 0 ? (
+            <Link id={replaceId} href={`/admin/devices/${device.id}/replace`} className={primaryButton}><RefreshIcon className="size-4" />Replace tracker</Link>
+          ) : (
+            <button id={replaceId} type="button" disabled={!canReplace} aria-haspopup={canReplace ? "dialog" : undefined} aria-describedby={describedBy} onClick={() => setActive("replace")} className={primaryButton}><RefreshIcon className="size-4" />Replace tracker</button>
+          )
         ) : (
-          <button id={replaceId} type="button" disabled={!canReplace} aria-haspopup={canReplace ? "dialog" : undefined} aria-describedby={describedBy} onClick={() => setActive("replace")} className={primaryButton}><RefreshIcon className="size-4" />Replace tracker</button>
+          <AssignTrackerButton variant="primary" subscriptionId={props.subscriptionId} itemId={props.itemId} devices={props.availableDevices} defaultAssignedOn={props.defaultAssignedOn} availability={availability.assignTracker} describedBy={describedBy} />
         )}
         {canSwap ? (
           <Link href={`/admin/devices/${device.id}/swap-sim`} className={secondaryButton}><SimIcon className="size-4" />Swap SIM</Link>

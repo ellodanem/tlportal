@@ -157,7 +157,9 @@ export function CustomerServiceManagementModal({
         <nav aria-label="More actions for this service" className="mt-6 border-t border-zinc-100 pt-4 dark:border-zinc-800">
           <p className="text-xs font-semibold uppercase tracking-wide text-zinc-500">More actions</p>
           <ul className="mt-2 flex flex-wrap gap-2">
-            {assignment ? <li><Link href={`/admin/devices/${assignment.deviceId}/replace`} className={moreLinkClass}>Replace tracker</Link></li> : null}
+            {assignment
+              ? <li><Link href={`/admin/devices/${assignment.deviceId}/replace`} className={moreLinkClass}>Replace tracker</Link></li>
+              : <li><Link href={servicePageHref} className={moreLinkClass}>Assign tracker</Link></li>}
             {assignment ? <li><Link href={`/admin/devices/${assignment.deviceId}/swap-sim`} className={moreLinkClass}>Swap SIM</Link></li> : null}
             <li><Link href={`${servicePageHref}#transfer-action-${subscriptionItemId}`} className={moreLinkClass}>Transfer</Link></li>
             <li><Link href={`${servicePageHref}/transfer`} className={moreLinkClass}>Transfer to customer</Link></li>

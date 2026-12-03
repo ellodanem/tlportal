@@ -134,13 +134,13 @@ test("dialogs are accessible: labelled, modal, focus-trapped, dismissible, and r
 
 test("transfer, vehicle sale and asset loss each review before executing and cannot double-submit", async () => {
   const panels = await read(PANELS);
-  assert.equal((panels.match(/useSingleSubmit\(state\)/g) ?? []).length, 4);
+  assert.equal((panels.match(/useSingleSubmit\(state\)/g) ?? []).length, 5);
   assert.equal((panels.match(/useState<Step>\("edit"\)/g) ?? []).length, 3);
   for (const label of ["Review transfer", "Confirm transfer", "End service and remove tracker", "Record asset as lost"]) assert.match(panels, new RegExp(label));
   // Entering the review step never submits; only the review step's form submission reaches the server action.
   assert.equal((panels.match(/if \(step === "edit"\) \{\s*event\.preventDefault\(\);\s*setStep\("review"\);\s*return;/g) ?? []).length, 3);
-  // Pending disables the confirm button and the dialog.
-  assert.equal((panels.match(/busy=\{pending\}/g) ?? []).length, 3);
+  // Pending disables the confirm button and the dialog. Assign tracker is the fourth.
+  assert.equal((panels.match(/busy=\{pending\}/g) ?? []).length, 4);
   assert.match(panels, /disabled=\{pending\}[^>]*className=\{primaryButton\}>\{pending \? "Transferring…"/);
 });
 
@@ -216,13 +216,33 @@ test("replace tracker is one control: a direct link, or one dialog when a second
   assert.equal((panels.match(/Replace tracker<\/(button|Link)>/g) ?? []).length, 2, "one entry per branch, never both rendered");
 });
 
+test("a service with no tracker can be assigned one, and replace stays the action once a tracker exists", async () => {
+  const [details, panels, actions, page] = await Promise.all([
+    read(DETAILS),
+    read(PANELS),
+    read(ACTIONS),
+    read("app/admin/subscriptions/canonical/[subscriptionId]/(tabs)/services/[itemId]/page.tsx"),
+  ]);
+  assert.match(details, /AssignTrackerButton/);
+  assert.match(details, /variant="inline"/);
+  assert.match(panels, /Assign tracker/);
+  assert.match(panels, /assignCanonicalServiceDeviceAction/);
+  assert.match(panels, /name="deviceId"/);
+  assert.match(panels, /name="assignedOn"/);
+  assert.match(panels, /disabled=\{pending \|\| !deviceId\}/);
+  assert.match(panels, /device \? \(/, "replace and assign are mutually exclusive");
+  assert.match(page, /listAssignableDevicesForCustomer/);
+  assert.match(functionBody(actions, "assignCanonicalServiceDeviceAction"), /requireManageableCanonicalItem\(/);
+  assert.match(functionBody(actions, "assignCanonicalServiceDeviceAction"), /assignDeviceToCanonicalService\(/);
+});
+
 // ---- Server-side safety is unchanged ------------------------------------------------------------
 
 test("operations still cannot reach another service or subscription", async () => {
   const actions = await read(ACTIONS);
   const itemGuard = actions.slice(actions.indexOf("async function requireManageableCanonicalItem("), actions.indexOf("function revalidateCanonicalServiceOperation("));
   assert.match(itemGuard, /item\.customerSubscriptionId !== subscriptionId/);
-  for (const name of ["transferCanonicalServiceAction", "transferCanonicalServiceToCustomerAction", "adoptPredecessorHardwareAction", "removeCanonicalServiceForVehicleSaleAction", "recordCanonicalAssetLossAction", "pauseCanonicalServiceAssignmentAction", "resumeCanonicalServiceAssignmentAction", "scheduleCanonicalDraftRateAction", "replaceCanonicalServiceHardwareAction"]) {
+  for (const name of ["transferCanonicalServiceAction", "transferCanonicalServiceToCustomerAction", "adoptPredecessorHardwareAction", "assignCanonicalServiceDeviceAction", "removeCanonicalServiceForVehicleSaleAction", "recordCanonicalAssetLossAction", "pauseCanonicalServiceAssignmentAction", "resumeCanonicalServiceAssignmentAction", "scheduleCanonicalDraftRateAction", "replaceCanonicalServiceHardwareAction"]) {
     assert.match(functionBody(actions, name), /requireManageableCanonicalItem\(/, `${name} must verify the service belongs to the subscription`);
   }
   for (const name of ["removeCanonicalServiceForVehicleSaleAction", "recordCanonicalAssetLossAction"]) {

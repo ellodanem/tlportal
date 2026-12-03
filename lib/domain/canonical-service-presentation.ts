@@ -45,6 +45,7 @@ export function daysUntil(target: Date, today: Date = new Date()): number {
 }
 
 export type ServiceActionKey =
+  | "assignTracker"
   | "replaceTracker"
   | "swapSim"
   | "manageRate"
@@ -94,6 +95,7 @@ export function resolveServiceActionAvailability(context: ServiceActionContext):
   const withTracker = base(true);
 
   return {
+    assignTracker: rateOrTransfer ?? (context.openAssignment ? denied("This service already has a tracker. Replace it instead.") : allowed),
     replaceTracker: withTracker ?? allowed,
     swapSim: withTracker ?? allowed,
     manageRate: rateOrTransfer ?? allowed,

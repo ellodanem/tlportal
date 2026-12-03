@@ -253,6 +253,42 @@ async function currentRenewalCents(tx: Prisma.TransactionClient, subscriptionId:
   return recurringTotalsAfterAddition(amounts, "0.00").futureCents;
 }
 
+export type AssignableDeviceOption = {
+  id: string;
+  label: string;
+  simLabel: string | null;
+  imei: string;
+  iccid: string | null;
+};
+
+/**
+ * Production hardware this customer may put on a service: in stock (or otherwise unassigned),
+ * or already installed for them and not sitting on a live service. The SIM on the device is
+ * reported so the picker can show it; assignment itself is a separate write.
+ */
+export async function listAssignableDevicesForCustomer(customerId: string): Promise<AssignableDeviceOption[]> {
+  const devices = await prisma.device.findMany({
+    where: {
+      usagePurpose: "customer",
+      status: { notIn: ["decommissioned", "lost"] },
+      OR: [
+        { serviceAssignments: { none: { endDate: null, status: { not: "cancelled" } } } },
+        { serviceAssignments: { some: { customerId, ...reclaimableOpenAssignmentWhere } } },
+      ],
+    },
+    orderBy: [{ label: "asc" }, { imei: "asc" }],
+    select: { id: true, label: true, imei: true, deviceModel: { select: { name: true } }, simCard: { select: { label: true, msisdn: true, iccid: true } } },
+    take: 500,
+  });
+  return devices.map((device) => ({
+    id: device.id,
+    label: device.label?.trim() || `${device.deviceModel.name} device`,
+    simLabel: device.simCard?.label?.trim() || device.simCard?.msisdn?.trim() || null,
+    imei: device.imei,
+    iccid: device.simCard?.iccid ?? null,
+  }));
+}
+
 export type ServiceAdditionContext = {
   subscription: {
     id: string;
@@ -270,7 +306,7 @@ export type ServiceAdditionContext = {
   existingServices: { id: string; label: string; cycleAmount: string; startDate: string | null }[];
   currentRecurringCents: number;
   suggestedPrice: string;
-  availableDevices: { id: string; label: string; simLabel: string | null; imei: string; iccid: string | null }[];
+  availableDevices: AssignableDeviceOption[];
   unlinkedAssignments: { id: string; label: string }[];
   /** Why the flow is unavailable for this subscription, or null when services can be added. */
   blockedReason: string | null;
@@ -333,19 +369,7 @@ export async function getServiceAdditionContext(subscriptionId: string): Promise
   ).futureCents;
 
   const [devices, assignments] = await Promise.all([
-    prisma.device.findMany({
-      where: {
-        usagePurpose: "customer",
-        status: { notIn: ["decommissioned", "lost"] },
-        OR: [
-          { serviceAssignments: { none: { endDate: null, status: { not: "cancelled" } } } },
-          { serviceAssignments: { some: { customerId: subscription.customerId, ...reclaimableOpenAssignmentWhere } } },
-        ],
-      },
-      orderBy: [{ label: "asc" }, { imei: "asc" }],
-      select: { id: true, label: true, imei: true, deviceModel: { select: { name: true } }, simCard: { select: { label: true, msisdn: true, iccid: true } } },
-      take: 500,
-    }),
+    listAssignableDevicesForCustomer(subscription.customerId),
     prisma.serviceAssignment.findMany({
       where: { customerId: subscription.customerId, ...reclaimableOpenAssignmentWhere, device: { usagePurpose: "customer" } },
       orderBy: [{ startDate: "asc" }, { id: "asc" }],
@@ -376,13 +400,7 @@ export async function getServiceAdditionContext(subscriptionId: string): Promise
     })),
     currentRecurringCents,
     suggestedPrice: existingServices.at(-1)?.cycleAmount ?? subscription.agreedAmountPerCycle?.toFixed(2) ?? "",
-    availableDevices: devices.map((device) => ({
-      id: device.id,
-      label: device.label?.trim() || `${device.deviceModel.name} device`,
-      simLabel: device.simCard?.label?.trim() || device.simCard?.msisdn?.trim() || null,
-      imei: device.imei,
-      iccid: device.simCard?.iccid ?? null,
-    })),
+    availableDevices: devices,
     unlinkedAssignments: assignments.map((assignment) => ({
       id: assignment.id,
       label: assignment.device.label?.trim() || assignment.device.deviceModel.name,

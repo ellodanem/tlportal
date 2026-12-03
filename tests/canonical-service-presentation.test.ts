@@ -99,13 +99,20 @@ test("read-only subscriptions disable every operation", () => {
   assert.match(result.manageRate.reason ?? "", /read-only/);
 });
 
-test("tracker operations need an open assignment, but rate changes and transfers do not", () => {
+test("tracker operations need an open assignment, but a service with none can be assigned one", () => {
   const context = { ...live, openAssignment: null };
   const result = resolveServiceActionAvailability(context);
-  assert.deepEqual(enabledKeys(context), ["manageRate", "transfer", "transferToCustomer"]);
+  assert.deepEqual(enabledKeys(context), ["assignTracker", "manageRate", "transfer", "transferToCustomer"]);
+  assert.equal(result.assignTracker.enabled, true);
   for (const key of ["replaceTracker", "swapSim", "vehicleSold", "assetLost", "pause"] as const) {
     assert.match(result[key].reason ?? "", /No tracker is currently assigned/);
   }
+});
+
+test("a service that already has a tracker is replaced, not assigned again", () => {
+  const result = resolveServiceActionAvailability(live);
+  assert.equal(result.assignTracker.enabled, false);
+  assert.match(result.assignTracker.reason ?? "", /already has a tracker/);
 });
 
 test("transfer explains an unavailable destination instead of offering an empty form", () => {

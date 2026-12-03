@@ -27,6 +27,7 @@ import {
   scheduleSubscriptionItemEnd,
   scheduleSubscriptionItemRate,
   replaceSubscriptionItemHardware,
+  assignDeviceToCanonicalService,
   transferSubscriptionItem,
   transferSubscriptionItemToCustomer,
   adoptPredecessorHardware,
@@ -1249,6 +1250,39 @@ export async function recordCanonicalAssetLossAction(
     revalidatePath("/admin/tl-invoices");
     const simNote = result.previousSimId ? " The SIM was unlinked from the device; suspend or cancel it with the carrier if it should stop costing money." : "";
     return { message: `Asset recorded as lost. Billing ends ${lossDate}, the installation is closed and the tracker is written off.${simNote}${pauseBillingNotice(subscription.collectionMethod)}${formatOpenInvoicesNotice(result.openInvoices)}` };
+  } catch (error) {
+    return actionError(error);
+  }
+}
+
+export async function assignCanonicalServiceDeviceAction(
+  _previous: CanonicalSubscriptionFormState,
+  formData: FormData,
+): Promise<CanonicalSubscriptionFormState> {
+  const subscriptionId = text(formData, "subscriptionId");
+  try {
+    const subscriptionItemId = text(formData, "subscriptionItemId");
+    const deviceId = text(formData, "deviceId");
+    const assignedOn = text(formData, "assignedOn");
+    if (!deviceId) return { error: "Choose a tracker to assign." };
+    if (!assignedOn) return { error: "Choose the date the tracker was installed." };
+    const { session, subscription } = await requireManageableCanonicalItem(subscriptionId, subscriptionItemId);
+    const hardware = await assignDeviceToCanonicalService({ subscriptionItemId, deviceId, assignedOn });
+    await recordOperationalEvent({
+      category: "subscription.hardware_assigned",
+      summary: "Tracker assigned to a service that had none.",
+      customerId: subscription.customerId,
+      deviceId: hardware.deviceId,
+      actorUserId: session.sub,
+      payload: { subscriptionId, subscriptionItemId, assignmentId: hardware.assignmentId, deviceId: hardware.deviceId, assignedOn },
+    });
+    revalidateCanonicalServiceOperation({
+      subscriptionId,
+      customerId: subscription.customerId,
+      deviceId: hardware.deviceId,
+      simCardId: hardware.simCardId,
+    });
+    return { message: "Tracker assigned to this service. The price and billing dates were not changed." };
   } catch (error) {
     return actionError(error);
   }

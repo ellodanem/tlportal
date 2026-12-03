@@ -6398,3 +6398,15 @@ Local, append-only log of **git commits** and **pushes** for Track Lucia / TL Po
 - Hook runs before upload; if the push fails, this entry still exists (edit or add a follow-up note).
 - Pushed `5b46101..9e7b697` to origin/main.
 
+
+### 2026-12-02 20:36 UTC — commit `6e935da`
+
+- fix(subscriptions): hide ended subscriptions from the working list
+- Agent notes: The Subscriptions working list and Total subscriptions count omit ended and canceled records. They stay available under Status → Ended / history. A customer with a current subscription still shows only that current row.
+
+
+### 2026-12-02 20:36 UTC — pre-push (`main` → origin) @ `6e935da`
+
+- Hook runs before upload; if the push fails, this entry still exists (edit or add a follow-up note).
+- Pushed `9e7b697..6e935da` to origin/main.
+

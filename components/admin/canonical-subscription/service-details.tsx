@@ -3,7 +3,7 @@ import Link from "next/link";
 import { cycleUnit, displayDate, displayRateEffectiveFrom, iso, money, serviceStatusLabel, servicePillClass } from "@/components/admin/canonical-subscription/format";
 import { ArrowLeftIcon, BoatIcon, CalendarIcon, CoinsIcon, PinIcon, SimIcon } from "@/components/admin/canonical-subscription/icons";
 import { ServiceHistorySummary } from "@/components/admin/canonical-subscription/service-history";
-import { AdoptPredecessorHardwareButton, OtherServiceActions, ServiceQuickActions, ServiceStatusControl } from "@/components/admin/canonical-subscription/service-action-panels";
+import { AdoptPredecessorHardwareButton, AssignTrackerButton, OtherServiceActions, ServiceQuickActions, ServiceStatusControl } from "@/components/admin/canonical-subscription/service-action-panels";
 import { ServiceTiming } from "@/components/admin/canonical-subscription/service-timing";
 import { EditCanonicalDraftItemForm } from "@/components/admin/canonical-subscription-draft-forms";
 import type { SubscriptionDetail, SubscriptionPermissions } from "@/lib/admin/canonical-subscription-page-data";
@@ -23,6 +23,7 @@ import {
 
 type Item = SubscriptionDetail["items"][number];
 type Option = { id: string; label: string };
+type AssignableDevice = { id: string; label: string; imei: string; simLabel: string | null; iccid: string | null };
 
 const cardClass = "rounded-xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900";
 
@@ -49,6 +50,7 @@ export function SubscriptionServiceDetails({
   item,
   permissions,
   replacementAssignments,
+  availableDevices,
   transferTargets,
   history,
 }: {
@@ -56,6 +58,7 @@ export function SubscriptionServiceDetails({
   item: Item;
   permissions: SubscriptionPermissions;
   replacementAssignments: Option[];
+  availableDevices: AssignableDevice[];
   transferTargets: Option[];
   history: ServiceHistoryRow[];
 }) {
@@ -78,6 +81,7 @@ export function SubscriptionServiceDetails({
   const subscriptionLabel = canonicalSubscriptionDisplayName(subscription.name, subscription.billingIntervalMonths);
   const servicesHref = ended ? subscriptionEndedServicesPath(subscription.id) : subscriptionServicesPath(subscription.id);
   const showSwitcher = liveItems.length > 1 || (ended && liveItems.length > 0);
+  const defaultAssignedOn = iso(item.serviceActivatedDate) || iso(today);
   const rateText = rate ? `${money(rate.agreedAmountPerCycle.toString(), rate.currency)} / ${cycleUnit(rate.billingIntervalMonths)}` : "Not set";
   const scheduledRateText = scheduledRate
     ? `${money(scheduledRate.agreedAmountPerCycle.toString(), scheduledRate.currency)} / ${cycleUnit(scheduledRate.billingIntervalMonths)} from ${displayRateEffectiveFrom(scheduledRate.effectiveFrom)}`
@@ -162,6 +166,7 @@ export function SubscriptionServiceDetails({
                   {permissions.canManage && live && item.predecessorItemId ? (
                     <AdoptPredecessorHardwareButton subscriptionId={subscription.id} itemId={item.id} />
                   ) : null}
+                  <AssignTrackerButton variant="inline" subscriptionId={subscription.id} itemId={item.id} devices={availableDevices} defaultAssignedOn={defaultAssignedOn} availability={availability.assignTracker} />
                 </>
               )}
             </Field>
@@ -213,6 +218,8 @@ export function SubscriptionServiceDetails({
               itemId={item.id}
               serviceLabel={label}
               device={device ? { id: device.id, label: trackerLabel } : null}
+              availableDevices={availableDevices}
+              defaultAssignedOn={defaultAssignedOn}
               replacementAssignments={replacementAssignments}
               nextBillingDate={iso(subscription.nextBillingDate)}
               currentAmount={currentAmount}

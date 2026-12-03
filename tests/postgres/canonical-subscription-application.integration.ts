@@ -22,6 +22,7 @@ import {
   listCanonicalSubscriptionsForCustomer,
   previewAnnualSubscriptionAddition,
   replaceSubscriptionItemHardware,
+  assignDeviceToCanonicalService,
   scheduleSubscriptionItemEnd,
   scheduleSubscriptionItemRate,
   transferSubscriptionItem,
@@ -310,6 +311,103 @@ test("hardware replacement keeps one commercial item and both assignment records
     itemId,
   );
   assert.equal(await prisma.subscriptionItem.count({ where: { id: itemId } }), 1);
+});
+
+async function createStockDevice(label: string) {
+  const deviceModel = await prisma.deviceModel.create({
+    data: { name: `${label}-${randomUUID()}`, retailPrice: "100.00" },
+  });
+  const sim = await prisma.simCard.create({
+    data: { iccid: randomUUID().replaceAll("-", "").slice(0, 20) },
+  });
+  return prisma.device.create({
+    data: {
+      imei: randomUUID().replaceAll("-", "").slice(0, 15),
+      label,
+      status: "in_stock",
+      deviceModelId: deviceModel.id,
+      simCardId: sim.id,
+    },
+  });
+}
+
+test("a service with no tracker can be assigned an in-stock device without changing its price", async () => {
+  const customer = await createCustomer("assign-stock");
+  const device = await createStockDevice("Swift tracker");
+  const subscription = await createMonthlySubscription(customer.id, "Assign stock", [
+    { label: "Suzuki Swift 2015", serviceActivatedDate: "2026-12-02" },
+  ]);
+  const itemId = subscription.items[0].id;
+  const beforeItem = await prisma.subscriptionItem.findUniqueOrThrow({ where: { id: itemId } });
+  const before = await prisma.subscriptionItemRate.findFirstOrThrow({ where: { subscriptionItemId: itemId } });
+
+  const result = await assignDeviceToCanonicalService({
+    subscriptionItemId: itemId,
+    deviceId: device.id,
+    assignedOn: "2026-12-02",
+  });
+
+  const assignment = await prisma.serviceAssignment.findUniqueOrThrow({ where: { id: result.assignmentId } });
+  assert.equal(assignment.subscriptionItemId, itemId);
+  assert.equal(assignment.deviceId, device.id);
+  assert.equal(assignment.customerId, customer.id);
+  assert.equal(assignment.simCardId, device.simCardId);
+  assert.equal(assignment.startDate?.toISOString().slice(0, 10), "2026-12-02");
+  assert.equal(assignment.status, "active");
+  const updated = await prisma.device.findUniqueOrThrow({ where: { id: device.id } });
+  assert.equal(updated.status, "assigned");
+  const after = await prisma.subscriptionItemRate.findFirstOrThrow({ where: { id: before.id } });
+  assert.equal(after.agreedAmountPerCycle.toFixed(2), before.agreedAmountPerCycle.toFixed(2));
+  const afterItem = await prisma.subscriptionItem.findUniqueOrThrow({ where: { id: itemId } });
+  assert.equal(afterItem.status, beforeItem.status);
+  assert.equal(afterItem.billingEffectiveFrom?.toISOString() ?? null, beforeItem.billingEffectiveFrom?.toISOString() ?? null);
+
+  const other = await createStockDevice("Second tracker");
+  await assert.rejects(
+    () => assignDeviceToCanonicalService({ subscriptionItemId: itemId, deviceId: other.id, assignedOn: "2026-12-03" }),
+    expectValidationCode("ASSIGNMENT_CONFLICT"),
+  );
+});
+
+test("assigning a tracker already installed for the customer keeps that installation and its date", async () => {
+  const customer = await createCustomer("assign-installed");
+  const installed = await createAssignment(customer.id, "already-installed");
+  const subscription = await createMonthlySubscription(customer.id, "Assign installed", [
+    { label: "Vehicle", serviceActivatedDate: "2026-12-02" },
+  ]);
+  const itemId = subscription.items[0].id;
+
+  const result = await assignDeviceToCanonicalService({
+    subscriptionItemId: itemId,
+    deviceId: installed.deviceId,
+    assignedOn: "2026-12-02",
+  });
+
+  assert.equal(result.assignmentId, installed.id);
+  const linked = await prisma.serviceAssignment.findUniqueOrThrow({ where: { id: installed.id } });
+  assert.equal(linked.subscriptionItemId, itemId);
+  assert.equal(linked.startDate?.toISOString().slice(0, 10), "2026-10-01");
+  assert.equal(await prisma.serviceAssignment.count({ where: { deviceId: installed.deviceId, endDate: null, status: { not: "cancelled" } } }), 1);
+});
+
+test("a tracker installed for another customer cannot be assigned, and a closed service cannot receive one", async () => {
+  const owner = await createCustomer("assign-owner");
+  const other = await createCustomer("assign-other");
+  const foreign = await createAssignment(owner.id, "foreign-device");
+  const subscription = await createMonthlySubscription(other.id, "Cannot take it", [
+    { label: "Vehicle", serviceActivatedDate: "2026-12-02" },
+  ]);
+  await assert.rejects(
+    () => assignDeviceToCanonicalService({ subscriptionItemId: subscription.items[0].id, deviceId: foreign.deviceId, assignedOn: "2026-12-02" }),
+    expectValidationCode("CROSS_CUSTOMER_ASSIGNMENT"),
+  );
+
+  const stock = await createStockDevice("too-late");
+  await prisma.subscriptionItem.update({ where: { id: subscription.items[0].id }, data: { status: "ended" } });
+  await assert.rejects(
+    () => assignDeviceToCanonicalService({ subscriptionItemId: subscription.items[0].id, deviceId: stock.id, assignedOn: "2026-12-02" }),
+    expectValidationCode("ITEM_CLOSED"),
+  );
 });
 
 test("transferring the last live service from an active subscription ends the emptied agreement", async () => {
