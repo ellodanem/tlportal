@@ -3,6 +3,7 @@ import "server-only";
 import type Stripe from "stripe";
 
 import { prisma } from "@/lib/db";
+import { billableServiceCountAtRenewal } from "@/lib/domain/canonical-stripe-quantity-check";
 import {
   billableAssignmentWhere,
   stripeTrackAssignmentWhere,
@@ -506,4 +507,313 @@ export async function pushTlVehicleCountToStripe(input: {
     newQuantity,
     stripeSubscriptionId: updated.id,
   };
+}
+
+/**
+ * Read the Stripe subscription linked to this canonical agreement and compare its quantity
+ * with the agreement's billable services. Does not create or change a Stripe subscription.
+ */
+export async function compareCanonicalLinkedStripeSubscription(
+  subscriptionId: string,
+): Promise<StripeSubscriptionSyncView | null> {
+  const loaded = await loadCanonicalLinkedStripeTarget(subscriptionId);
+  if (!loaded) return null;
+  return loaded.view;
+}
+
+/**
+ * Set the linked Stripe subscription's quantity to this agreement's billable service count.
+ * Updates that subscription only. No proration, so the change lands on the next invoice.
+ */
+export async function pushCanonicalLinkedStripeQuantity(input: {
+  subscriptionId: string;
+  actorUserId?: string | null;
+}): Promise<
+  | { ok: true; previousQuantity: number; newQuantity: number; stripeSubscriptionId: string; customerId: string }
+  | { ok: false; error: string }
+> {
+  const loaded = await loadCanonicalLinkedStripeTarget(input.subscriptionId);
+  if (!loaded) return { ok: false, error: "Subscription not found." };
+  if (!loaded.push) return { ok: false, error: loaded.view.reason ?? "Nothing to update on Stripe." };
+
+  const { stripeSubscriptionId, item, serviceCount, customerId, monthlyRate, planTermMonths } = loaded.push;
+  const stripe = getStripeClient();
+  let sub: Stripe.Subscription;
+  try {
+    sub = await stripe.subscriptions.retrieve(stripeSubscriptionId, { expand: ["items.data.price"] });
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Could not load Stripe subscription." };
+  }
+  if (sub.id !== stripeSubscriptionId) {
+    return { ok: false, error: "Stripe returned a different subscription than the one linked to this agreement." };
+  }
+  if (sub.items.data.length !== 1) {
+    return {
+      ok: false,
+      error: sub.items.data.length === 0
+        ? "Stripe subscription has no line items."
+        : "This Stripe subscription has more than one line, so it cannot be updated as a single quantity.",
+    };
+  }
+  if (!PUSHABLE_STATUSES.has(sub.status)) {
+    return { ok: false, error: `Cannot update a “${sub.status}” subscription.` };
+  }
+  const liveItem = sub.items.data[0];
+  if (!liveItem?.id || liveItem.id !== item.id) {
+    return { ok: false, error: "Stripe subscription item changed. Review the subscription and try again." };
+  }
+
+  const previousQuantity = Math.max(0, Math.trunc(liveItem.quantity ?? 0));
+  const newQuantity = serviceCount;
+  if (previousQuantity === newQuantity) {
+    return { ok: false, error: "Stripe quantity already matches this subscription." };
+  }
+
+  const itemUpdate: Stripe.SubscriptionUpdateParams.Item = { id: liveItem.id, quantity: newQuantity };
+  if (hasFeePassthroughMetadata(sub.metadata)) {
+    if (monthlyRate == null || !(monthlyRate > 0)) {
+      return { ok: false, error: "Cannot recalculate card processing without a listed monthly rate." };
+    }
+    const priced = feePassthroughPriceData({
+      item: liveItem,
+      newQuantity,
+      monthlyRateXcd: monthlyRate,
+      planTermMonths,
+    });
+    if ("error" in priced) return { ok: false, error: priced.error };
+    Object.assign(itemUpdate, priced);
+  }
+
+  let updated: Stripe.Subscription;
+  try {
+    updated = await stripe.subscriptions.update(
+      sub.id,
+      {
+        items: [itemUpdate],
+        proration_behavior: "none",
+        metadata: {
+          ...sub.metadata,
+          tl_vehicle_count: String(newQuantity),
+          tl_customer_id: sub.metadata?.tl_customer_id || customerId,
+          tl_canonical_subscription_id: input.subscriptionId,
+        },
+      },
+      {
+        idempotencyKey: [
+          "tl-canonical-sub-quantity",
+          input.subscriptionId,
+          sub.id,
+          liveItem.id,
+          previousQuantity,
+          newQuantity,
+          sub.current_period_start,
+        ].join(":"),
+      },
+    );
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Stripe update failed." };
+  }
+
+  try {
+    await syncStripeSubscriptionToDatabase(updated);
+  } catch (e) {
+    console.error("[stripe-subscription-sync] canonical quantity post-push TL sync failed", e);
+  }
+
+  await recordOperationalEvent({
+    category: "billing.synced",
+    summary: `Stripe quantity updated ${previousQuantity} → ${newQuantity} from this subscription (no proration)`,
+    customerId,
+    actorUserId: input.actorUserId ?? undefined,
+    payload: {
+      provider: "stripe",
+      stripeSubscriptionId: updated.id,
+      canonicalSubscriptionId: input.subscriptionId,
+      previousQuantity,
+      newQuantity,
+      prorationBehavior: "none",
+      planTermMonths,
+    },
+  });
+
+  return {
+    ok: true,
+    previousQuantity,
+    newQuantity,
+    stripeSubscriptionId: updated.id,
+    customerId,
+  };
+}
+
+type CanonicalQuantityLoad =
+  | { view: StripeSubscriptionSyncView; push: null }
+  | {
+      view: StripeSubscriptionSyncView;
+      push: {
+        stripeSubscriptionId: string;
+        item: Stripe.SubscriptionItem;
+        serviceCount: number;
+        customerId: string;
+        monthlyRate: number | null;
+        planTermMonths: number;
+      };
+    };
+
+async function loadCanonicalLinkedStripeTarget(subscriptionId: string): Promise<CanonicalQuantityLoad | null> {
+  const subscription = await prisma.customerSubscription.findUnique({
+    where: { id: subscriptionId },
+    select: {
+      id: true,
+      customerId: true,
+      controlMode: true,
+      collectionMethod: true,
+      nextBillingDate: true,
+      billingIntervalMonths: true,
+      items: { select: { status: true, billingEffectiveFrom: true, billingEffectiveUntil: true } },
+      providerLinks: {
+        where: { provider: "stripe", endedAt: null },
+        select: { externalSubscriptionId: true },
+      },
+      customer: { select: { stripeMonthlyRateXcd: true } },
+    },
+  });
+  if (!subscription || subscription.controlMode !== "canonical" || subscription.collectionMethod !== "stripe_autocharge") {
+    return null;
+  }
+
+  const serviceCount = billableServiceCountAtRenewal(subscription.items, subscription.nextBillingDate);
+  const planTermMonths = subscription.billingIntervalMonths ?? 1;
+  const monthlyRate = subscription.customer.stripeMonthlyRateXcd != null
+    ? Number(subscription.customer.stripeMonthlyRateXcd)
+    : null;
+  const links = subscription.providerLinks.map((link) => link.externalSubscriptionId);
+  if (links.length !== 1) {
+    return {
+      push: null,
+      view: unavailable({
+        tlVehicleCount: serviceCount,
+        planTermMonths,
+        reason: links.length === 0
+          ? "No Stripe subscription is linked to this agreement."
+          : "More than one Stripe subscription is linked to this agreement.",
+      }),
+    };
+  }
+
+  const stripeSubscriptionId = links[0]!;
+  if (!isStripeBillingEnabled()) {
+    return {
+      push: null,
+      view: unavailable({
+        tlVehicleCount: serviceCount,
+        planTermMonths,
+        stripeSubscriptionId,
+        reason: "Stripe billing is not configured.",
+      }),
+    };
+  }
+
+  let sub: Stripe.Subscription;
+  try {
+    sub = await getStripeClient().subscriptions.retrieve(stripeSubscriptionId, { expand: ["items.data.price"] });
+  } catch (e) {
+    return {
+      push: null,
+      view: unavailable({
+        tlVehicleCount: serviceCount,
+        planTermMonths,
+        stripeSubscriptionId,
+        reason: e instanceof Error ? e.message : "Could not load Stripe subscription.",
+      }),
+    };
+  }
+
+  const periodEndLabel = formatPeriodEnd(
+    sub.current_period_end != null ? new Date(sub.current_period_end * 1000) : null,
+  );
+  if (sub.items.data.length !== 1) {
+    return {
+      push: null,
+      view: unavailable({
+        tlVehicleCount: serviceCount,
+        planTermMonths,
+        stripeSubscriptionId,
+        stripeStatus: sub.status,
+        periodEndLabel,
+        reason: sub.items.data.length === 0
+          ? "Stripe subscription has no line items."
+          : "This Stripe subscription has more than one line, so it cannot be updated as a single quantity.",
+      }),
+    };
+  }
+
+  const item = sub.items.data[0];
+  const stripeQuantity = Math.max(0, Math.trunc(item?.quantity ?? 0));
+  const feePassthrough = hasFeePassthroughMetadata(sub.metadata);
+  const stripeNextChargeLabel = stripeItemChargeLabel(item);
+  const tlNextChargeLabel = feePassthrough
+    ? expectedStripeChargeLabel({ monthlyRateXcd: monthlyRate, planTermMonths, vehicles: serviceCount, feePassthrough: true })
+    : chargeLabelAtQuantity(item, serviceCount);
+  const base = {
+    tlVehicleCount: serviceCount,
+    otherTermVehicleCount: 0,
+    planTermMonths,
+    stripeQuantity,
+    stripeSubscriptionId,
+    stripeStatus: sub.status,
+    periodEndLabel,
+    tlNextChargeLabel,
+    stripeNextChargeLabel,
+  };
+
+  if (stripeQuantity === serviceCount && serviceCount > 0) {
+    return {
+      push: null,
+      view: { ...base, state: "in_sync", canPush: false, reason: null },
+    };
+  }
+  if (serviceCount < 1) {
+    return {
+      push: null,
+      view: unavailable({ ...base, reason: "This subscription has no billable services to send to Stripe." }),
+    };
+  }
+  if (!item?.id || !PUSHABLE_STATUSES.has(sub.status)) {
+    return {
+      push: null,
+      view: unavailable({
+        ...base,
+        reason: !PUSHABLE_STATUSES.has(sub.status)
+          ? `Stripe subscription status is “${sub.status}” — only active or trialing can be updated.`
+          : "Stripe subscription item is missing.",
+      }),
+    };
+  }
+  if (feePassthrough && (monthlyRate == null || !(monthlyRate > 0))) {
+    return {
+      push: null,
+      view: unavailable({
+        ...base,
+        reason: "Cannot recalculate card processing without a listed monthly rate.",
+      }),
+    };
+  }
+
+  return {
+    view: {
+      ...base,
+      state: "differs",
+      canPush: true,
+      reason: `This subscription has ${serviceCount} billable service${serviceCount === 1 ? "" : "s"}. Stripe quantity is ${stripeQuantity}.`,
+    },
+    push: { stripeSubscriptionId, item, serviceCount, customerId: subscription.customerId, monthlyRate, planTermMonths },
+  };
+}
+
+function chargeLabelAtQuantity(item: Stripe.SubscriptionItem | undefined, quantity: number): string | null {
+  if (!item || quantity < 1) return null;
+  const price = item.price;
+  const unit = price && typeof price !== "string" ? price.unit_amount : null;
+  if (unit == null || !Number.isFinite(unit)) return null;
+  return formatXcd(roundMoney((unit * quantity) / 100));
 }

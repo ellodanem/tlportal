@@ -918,6 +918,40 @@ export async function openStripePortalAction(customerId: string): Promise<Billin
   return { error: null, url: result.url };
 }
 
+/** Set the linked Stripe quantity to this subscription's billable services (no proration). */
+export async function pushCanonicalStripeQuantityAction(
+  _prev: BillingActionState,
+  formData: FormData,
+): Promise<BillingActionState> {
+  const session = await getSession();
+  if (!session) {
+    return { error: "You must be signed in." };
+  }
+
+  const subscriptionId = String(formData.get("subscriptionId") ?? "").trim();
+  if (!subscriptionId) {
+    return { error: "Missing subscription." };
+  }
+
+  const { pushCanonicalLinkedStripeQuantity } = await import(
+    "@/lib/services/stripe-subscription-sync-service"
+  );
+  const result = await pushCanonicalLinkedStripeQuantity({
+    subscriptionId,
+    actorUserId: session.sub,
+  });
+
+  if (!result.ok) {
+    return { error: result.error };
+  }
+
+  revalidateCustomerBillingPaths(result.customerId);
+  return {
+    error: null,
+    message: `Stripe quantity updated ${result.previousQuantity} → ${result.newQuantity}. Applies on the next invoice (no charge today).`,
+  };
+}
+
 /** Push TL active-assignment vehicle count to Stripe subscription quantity (no proration). */
 export async function pushStripeSubscriptionQuantityAction(
   _prev: BillingActionState,

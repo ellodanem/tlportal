@@ -19,9 +19,7 @@ export type CanonicalStripeQuantityCheck =
       state: "differs";
       serviceCount: number;
       stripeQuantity: number;
-      /** Devices the one-click push would send to Stripe. */
-      deviceCount: number;
-      /** True only when the push would set Stripe to exactly the billable service count. */
+      /** True when Stripe will accept a quantity change on this linked subscription. */
       pushMatchesServices: boolean;
     }
   | { state: "unavailable"; serviceCount: number; reason: string };
@@ -38,9 +36,9 @@ export function billableServiceCountAtRenewal(items: QuantityCheckItem[], nextBi
 }
 
 /**
- * Compare Stripe's subscription quantity with the canonical subscription's billable services.
- * The customer-level sync resolves Stripe on its own, so it is only trusted when it read the
- * same Stripe subscription this agreement is linked to.
+ * Compare Stripe's subscription quantity with this agreement's billable services.
+ * The count to send is the service count. Device assignments are not consulted.
+ * A customer-level sync is trusted only when it read this agreement's Stripe subscription.
  */
 export function evaluateCanonicalStripeQuantity(input: {
   serviceCount: number;
@@ -68,7 +66,6 @@ export function evaluateCanonicalStripeQuantity(input: {
     state: "differs",
     serviceCount,
     stripeQuantity: sync.stripeQuantity,
-    deviceCount: sync.tlVehicleCount,
-    pushMatchesServices: sync.state === "differs" && sync.canPush && sync.tlVehicleCount === serviceCount,
+    pushMatchesServices: sync.state === "differs" && sync.canPush,
   };
 }

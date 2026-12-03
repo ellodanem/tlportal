@@ -8,14 +8,14 @@ import {
 } from "@/lib/domain/canonical-stripe-quantity-check";
 import { subscriptionBasePath } from "@/lib/domain/canonical-subscription-navigation";
 import { isStripeBillingEnabled } from "@/lib/stripe/config";
-import { compareTlStripeSubscription } from "@/lib/services/stripe-subscription-sync-service";
+import { compareCanonicalLinkedStripeSubscription } from "@/lib/services/stripe-subscription-sync-service";
 
 function plural(count: number, word: string) {
   return `${count} ${word}${count === 1 ? "" : "s"}`;
 }
 
 /**
- * Live read of the Stripe subscription quantity against this agreement's billable services.
+ * Live read of the linked Stripe subscription quantity against this agreement's billable services.
  * Renders nothing for agreements that Stripe does not collect.
  */
 export async function StripeQuantityCheck({ subscription, canManage }: { subscription: SubscriptionDetail; canManage: boolean }) {
@@ -23,19 +23,23 @@ export async function StripeQuantityCheck({ subscription, canManage }: { subscri
   if (!isStripeBillingEnabled()) return null;
 
   const serviceCount = billableServiceCountAtRenewal(subscription.items, subscription.nextBillingDate);
-  const linked = subscription.providerLinks.find((link) => link.provider === "stripe" && link.endedAt == null);
-  const sync = await compareTlStripeSubscription(subscription.customerId);
+  const openLinks = subscription.providerLinks.filter((link) => link.provider === "stripe" && link.endedAt == null);
+  const sync = await compareCanonicalLinkedStripeSubscription(subscription.id);
   const check = evaluateCanonicalStripeQuantity({
     serviceCount,
-    linkedExternalSubscriptionId: linked?.externalSubscriptionId ?? null,
-    sync,
+    linkedExternalSubscriptionId: openLinks[0]?.externalSubscriptionId ?? null,
+    sync: sync ?? {
+      state: "unavailable",
+      reason: "Could not read the linked Stripe subscription.",
+      canPush: false,
+      tlVehicleCount: serviceCount,
+      stripeQuantity: null,
+      stripeSubscriptionId: null,
+    },
   });
-  // The quantity mismatch is reconciled on this subscription's own services, not on the legacy
-  // customer-level renewals page.
   const servicesHref = `${subscriptionBasePath(subscription.id)}/services`;
 
   if (check.state === "in_sync") {
-    // Healthy state: a quiet one-line indicator. Anything that needs action keeps the full warning below.
     return (
       <p role="status" className="-mt-2 flex items-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-400">
         <span aria-hidden="true" className="size-1.5 rounded-full bg-emerald-600" />
@@ -52,19 +56,22 @@ export async function StripeQuantityCheck({ subscription, canManage }: { subscri
     );
   }
 
-  if (check.pushMatchesServices && canManage) {
-    return <StripeSyncPanel customerId={subscription.customerId} sync={sync} />;
+  if (check.pushMatchesServices && canManage && sync) {
+    return (
+      <StripeSyncPanel
+        customerId={subscription.customerId}
+        subscriptionId={subscription.id}
+        quantityLabel="Billable services"
+        reviewNoun="Services"
+        sync={{ ...sync, tlVehicleCount: check.serviceCount }}
+      />
+    );
   }
 
   return (
     <section role="alert" className="rounded-lg border border-amber-300 bg-amber-50/70 p-4 text-sm text-amber-950 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-100">
       <p className="font-semibold">Stripe will bill {plural(check.stripeQuantity, "vehicle")}, but this subscription has {plural(check.serviceCount, "billable service")}.</p>
-      <p className="mt-1 text-amber-900/80 dark:text-amber-100/80">
-        {check.deviceCount === check.serviceCount
-          ? "Stripe can’t be updated from here right now."
-          : `The customer has ${plural(check.deviceCount, "active device")} on this billing term, so the one-click update would set the wrong quantity. Reconcile the services and device assignments first.`}
-        {sync.reason ? ` ${sync.reason}` : ""}
-      </p>
+      {sync?.reason ? <p className="mt-1 text-amber-900/80 dark:text-amber-100/80">{sync.reason}</p> : null}
       <Link href={servicesHref} className="mt-2 inline-block font-semibold text-emerald-700 underline dark:text-emerald-400">Review services on this subscription</Link>
     </section>
   );

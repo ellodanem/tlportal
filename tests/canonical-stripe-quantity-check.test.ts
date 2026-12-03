@@ -42,13 +42,18 @@ test("billable service count includes services joining on the renewal and skips 
 
 test("a resumed vehicle added as a fifth service flags Stripe still billing four, with a safe push", () => {
   const check = evaluateCanonicalStripeQuantity({ serviceCount: 5, linkedExternalSubscriptionId: "sub_1", sync: sync() });
-  assert.deepEqual(check, { state: "differs", serviceCount: 5, stripeQuantity: 4, deviceCount: 5, pushMatchesServices: true });
+  assert.deepEqual(check, { state: "differs", serviceCount: 5, stripeQuantity: 4, pushMatchesServices: true });
 });
 
-test("push is withheld when the device count it would send differs from the services", () => {
-  const check = evaluateCanonicalStripeQuantity({ serviceCount: 4, linkedExternalSubscriptionId: "sub_1", sync: sync({ stripeQuantity: 3 }) });
+test("the service count is sent even when the device count is different", () => {
+  const check = evaluateCanonicalStripeQuantity({
+    serviceCount: 4,
+    linkedExternalSubscriptionId: "sub_1",
+    sync: sync({ stripeQuantity: 3, tlVehicleCount: 9 }),
+  });
   assert.equal(check.state, "differs");
-  assert.equal(check.state === "differs" && check.pushMatchesServices, false);
+  assert.equal(check.state === "differs" && check.pushMatchesServices, true);
+  assert.equal(check.state === "differs" && check.serviceCount, 4);
 });
 
 test("Stripe matching the services is in sync even when the device count differs", () => {

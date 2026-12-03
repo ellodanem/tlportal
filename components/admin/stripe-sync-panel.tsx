@@ -3,6 +3,7 @@
 import { useActionState, useState } from "react";
 
 import {
+  pushCanonicalStripeQuantityAction,
   pushStripeSubscriptionQuantityAction,
   type BillingActionState,
 } from "@/app/admin/customers/billing-actions";
@@ -17,13 +18,20 @@ const initial: BillingActionState = { error: null };
 export function StripeSyncPanel({
   customerId,
   sync,
+  subscriptionId,
+  quantityLabel = "Stripe-track vehicles",
+  reviewNoun = "Vehicles",
 }: {
   customerId: string;
   sync: StripeSubscriptionSyncView;
+  /** When set, the update writes this subscription's service count to its linked Stripe subscription. */
+  subscriptionId?: string;
+  quantityLabel?: string;
+  reviewNoun?: string;
 }) {
   const [reviewOpen, setReviewOpen] = useState(false);
   const [pushState, pushAction, pushPending] = useActionState(
-    pushStripeSubscriptionQuantityAction,
+    subscriptionId ? pushCanonicalStripeQuantityAction : pushStripeSubscriptionQuantityAction,
     initial,
   );
 
@@ -56,7 +64,7 @@ export function StripeSyncPanel({
 
       <div className="mt-3 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
         <dl className="flex flex-wrap gap-x-8 gap-y-3">
-          <DiffField label="Stripe-track vehicles">
+          <DiffField label={quantityLabel}>
             <span className="inline-flex items-center gap-1.5">
               <span className="text-zinc-500">TL</span>
               <span className="rounded bg-amber-200 px-1.5 py-0.5 font-semibold text-amber-900 dark:bg-amber-900 dark:text-amber-100">
@@ -109,6 +117,8 @@ export function StripeSyncPanel({
       {reviewOpen ? (
         <ReviewChangeModal
           customerId={customerId}
+          subscriptionId={subscriptionId}
+          reviewNoun={reviewNoun}
           tlVehicles={tl}
           stripeVehicles={stripe}
           tlCharge={sync.tlNextChargeLabel}
@@ -134,6 +144,8 @@ function DiffField({ label, children }: { label: string; children: React.ReactNo
 
 function ReviewChangeModal({
   customerId,
+  subscriptionId,
+  reviewNoun,
   tlVehicles,
   stripeVehicles,
   tlCharge,
@@ -144,6 +156,8 @@ function ReviewChangeModal({
   onClose,
 }: {
   customerId: string;
+  subscriptionId?: string;
+  reviewNoun: string;
   tlVehicles: number;
   stripeVehicles: number;
   tlCharge: string | null;
@@ -175,7 +189,7 @@ function ReviewChangeModal({
         </div>
 
         <dl className="mt-4 divide-y divide-zinc-100 text-sm dark:divide-zinc-800">
-          <ReviewRow label="Vehicles">
+          <ReviewRow label={reviewNoun}>
             <span className="inline-flex items-center gap-2">
               <span className="rounded bg-zinc-100 px-1.5 py-0.5 font-medium dark:bg-zinc-800">{stripeVehicles}</span>
               <ArrowIcon className="h-3.5 w-3.5 text-zinc-400" />
@@ -207,6 +221,7 @@ function ReviewChangeModal({
 
         <form action={formAction} className="mt-5 flex justify-end gap-2">
           <input type="hidden" name="customerId" value={customerId} />
+          {subscriptionId ? <input type="hidden" name="subscriptionId" value={subscriptionId} /> : null}
           <button
             type="button"
             onClick={onClose}

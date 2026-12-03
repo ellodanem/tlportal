@@ -6410,3 +6410,15 @@ Local, append-only log of **git commits** and **pushes** for Track Lucia / TL Po
 - Hook runs before upload; if the push fails, this entry still exists (edit or add a follow-up note).
 - Pushed `9e7b697..6e935da` to origin/main.
 
+
+### 2026-12-03 10:52 UTC — commit `2895bc6`
+
+- feat(subscriptions): assign a tracker when a service has none
+- Agent notes: A service with no tracker offers Assign tracker (under Tracker and as the primary quick action) instead of a disabled Replace tracker. Staff pick stock or a tracker already installed for that customer and not on a live service; the SIM comes with it. Price and billing dates are unchanged. The services-list menu links to the service page when the row has no device.
+
+
+### 2026-12-03 10:52 UTC — pre-push (`main` → origin) @ `2895bc6`
+
+- Hook runs before upload; if the push fails, this entry still exists (edit or add a follow-up note).
+- Pushed `6e935da..2895bc6` to origin/main.
+

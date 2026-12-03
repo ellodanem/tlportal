@@ -318,5 +318,6 @@ test("a healthy Stripe check is a quiet indicator, while a mismatch keeps its fu
   assert.match(source, /Stripe will bill/);
   assert.match(source, /StripeSyncPanel/);
   assert.match(source, /Stripe quantity not checked/);
-  assert.match(source, /compareTlStripeSubscription/, "the live check itself is untouched");
+  assert.match(source, /compareCanonicalLinkedStripeSubscription/, "the live check reads the Stripe subscription linked to this agreement");
+  assert.match(source, /subscriptionId=\{subscription\.id\}/, "the update writes this subscription, not the customer device count");
 });

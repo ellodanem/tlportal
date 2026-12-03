@@ -16,7 +16,10 @@ import {
   type StripeQuantityFinding,
 } from "@/lib/domain/stripe-quantity-audit";
 import { recordOperationalEvent } from "@/lib/services/operational-event-service";
-import { compareTlStripeSubscription } from "@/lib/services/stripe-subscription-sync-service";
+import {
+  compareCanonicalLinkedStripeSubscription,
+  compareTlStripeSubscription,
+} from "@/lib/services/stripe-subscription-sync-service";
 import { getAppBaseUrl } from "@/lib/stripe/app-url";
 import { isStripeBillingEnabled } from "@/lib/stripe/config";
 import { sendTwilioAdminSms } from "@/lib/twilio/admin-sms";
@@ -101,28 +104,36 @@ export async function runStripeQuantityAudit(options: { dryRun?: boolean } = {})
 
   for (const customer of customers) {
     const customerName = displayName(customer);
-    let sync: Awaited<ReturnType<typeof compareTlStripeSubscription>>;
-    try {
-      sync = await compareTlStripeSubscription(customer.id);
-    } catch (error) {
-      unchecked.push({ customerId: customer.id, reason: error instanceof Error ? error.message : "Stripe comparison failed." });
-      continue;
-    }
 
     if (customer.customerSubscriptions.length > 0) {
       let customerChecked = false;
       for (const subscription of customer.customerSubscriptions) {
+        let sync: Awaited<ReturnType<typeof compareCanonicalLinkedStripeSubscription>>;
+        try {
+          sync = await compareCanonicalLinkedStripeSubscription(subscription.id);
+        } catch (error) {
+          unchecked.push({ customerId: customer.id, reason: error instanceof Error ? error.message : "Stripe comparison failed." });
+          continue;
+        }
+        const linkedExternalSubscriptionId = subscription.providerLinks[0]?.externalSubscriptionId ?? null;
         const check = evaluateCanonicalStripeQuantity({
           serviceCount: billableServiceCountAtRenewal(subscription.items, subscription.nextBillingDate),
-          linkedExternalSubscriptionId: subscription.providerLinks[0]?.externalSubscriptionId ?? null,
-          sync,
+          linkedExternalSubscriptionId,
+          sync: sync ?? {
+            state: "unavailable",
+            reason: "Subscription is not collected by Stripe.",
+            canPush: false,
+            tlVehicleCount: 0,
+            stripeQuantity: null,
+            stripeSubscriptionId: null,
+          },
         });
         if (check.state === "unavailable") {
           unchecked.push({ customerId: customer.id, reason: check.reason });
           continue;
         }
         customerChecked = true;
-        if (check.state === "differs" && sync.stripeSubscriptionId) {
+        if (check.state === "differs" && sync?.stripeSubscriptionId) {
           findings.push({
             customerId: customer.id,
             customerName,
@@ -136,6 +147,14 @@ export async function runStripeQuantityAudit(options: { dryRun?: boolean } = {})
         }
       }
       if (customerChecked) checked.add(customer.id);
+      continue;
+    }
+
+    let sync: Awaited<ReturnType<typeof compareTlStripeSubscription>>;
+    try {
+      sync = await compareTlStripeSubscription(customer.id);
+    } catch (error) {
+      unchecked.push({ customerId: customer.id, reason: error instanceof Error ? error.message : "Stripe comparison failed." });
       continue;
     }
 
