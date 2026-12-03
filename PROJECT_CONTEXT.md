@@ -6422,3 +6422,15 @@ Local, append-only log of **git commits** and **pushes** for Track Lucia / TL Po
 - Hook runs before upload; if the push fails, this entry still exists (edit or add a follow-up note).
 - Pushed `6e935da..2895bc6` to origin/main.
 
+
+### 2026-12-03 10:59 UTC — commit `204f708`
+
+- feat(billing): set linked Stripe quantity from subscription services
+- Agent notes: A linked card subscription can Review & update Stripe so quantity matches this agreement's billable services. The update is that Stripe subscription only, with no proration, so the next invoice changes and a charge already taken is left as it is. The nightly quantity check reads each linked subscription. Collecting a new card still requires an explicit cancel when a live Stripe subscription remains.
+
+
+### 2026-12-03 11:00 UTC — pre-push (`main` → origin) @ `204f708`
+
+- Hook runs before upload; if the push fails, this entry still exists (edit or add a follow-up note).
+- Pushed `2895bc6..204f708` to origin/main.
+

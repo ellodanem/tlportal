@@ -335,7 +335,7 @@ test("a service with no tracker can be assigned an in-stock device without chang
   const customer = await createCustomer("assign-stock");
   const device = await createStockDevice("Swift tracker");
   const subscription = await createMonthlySubscription(customer.id, "Assign stock", [
-    { label: "Suzuki Swift 2015", serviceActivatedDate: "2026-12-02" },
+    { label: "Suzuki Swift 2015", serviceActivatedDate: "2026-10-15" },
   ]);
   const itemId = subscription.items[0].id;
   const beforeItem = await prisma.subscriptionItem.findUniqueOrThrow({ where: { id: itemId } });
@@ -344,7 +344,7 @@ test("a service with no tracker can be assigned an in-stock device without chang
   const result = await assignDeviceToCanonicalService({
     subscriptionItemId: itemId,
     deviceId: device.id,
-    assignedOn: "2026-12-02",
+    assignedOn: "2026-10-15",
   });
 
   const assignment = await prisma.serviceAssignment.findUniqueOrThrow({ where: { id: result.assignmentId } });
@@ -352,7 +352,7 @@ test("a service with no tracker can be assigned an in-stock device without chang
   assert.equal(assignment.deviceId, device.id);
   assert.equal(assignment.customerId, customer.id);
   assert.equal(assignment.simCardId, device.simCardId);
-  assert.equal(assignment.startDate?.toISOString().slice(0, 10), "2026-12-02");
+  assert.equal(assignment.startDate?.toISOString().slice(0, 10), "2026-10-15");
   assert.equal(assignment.status, "active");
   const updated = await prisma.device.findUniqueOrThrow({ where: { id: device.id } });
   assert.equal(updated.status, "assigned");
@@ -364,7 +364,7 @@ test("a service with no tracker can be assigned an in-stock device without chang
 
   const other = await createStockDevice("Second tracker");
   await assert.rejects(
-    () => assignDeviceToCanonicalService({ subscriptionItemId: itemId, deviceId: other.id, assignedOn: "2026-12-03" }),
+    () => assignDeviceToCanonicalService({ subscriptionItemId: itemId, deviceId: other.id, assignedOn: "2026-10-16" }),
     expectValidationCode("ASSIGNMENT_CONFLICT"),
   );
 });
@@ -373,14 +373,14 @@ test("assigning a tracker already installed for the customer keeps that installa
   const customer = await createCustomer("assign-installed");
   const installed = await createAssignment(customer.id, "already-installed");
   const subscription = await createMonthlySubscription(customer.id, "Assign installed", [
-    { label: "Vehicle", serviceActivatedDate: "2026-12-02" },
+    { label: "Vehicle", serviceActivatedDate: "2026-10-15" },
   ]);
   const itemId = subscription.items[0].id;
 
   const result = await assignDeviceToCanonicalService({
     subscriptionItemId: itemId,
     deviceId: installed.deviceId,
-    assignedOn: "2026-12-02",
+    assignedOn: "2026-10-15",
   });
 
   assert.equal(result.assignmentId, installed.id);
@@ -395,17 +395,17 @@ test("a tracker installed for another customer cannot be assigned, and a closed 
   const other = await createCustomer("assign-other");
   const foreign = await createAssignment(owner.id, "foreign-device");
   const subscription = await createMonthlySubscription(other.id, "Cannot take it", [
-    { label: "Vehicle", serviceActivatedDate: "2026-12-02" },
+    { label: "Vehicle", serviceActivatedDate: "2026-10-15" },
   ]);
   await assert.rejects(
-    () => assignDeviceToCanonicalService({ subscriptionItemId: subscription.items[0].id, deviceId: foreign.deviceId, assignedOn: "2026-12-02" }),
+    () => assignDeviceToCanonicalService({ subscriptionItemId: subscription.items[0].id, deviceId: foreign.deviceId, assignedOn: "2026-10-15" }),
     expectValidationCode("CROSS_CUSTOMER_ASSIGNMENT"),
   );
 
   const stock = await createStockDevice("too-late");
   await prisma.subscriptionItem.update({ where: { id: subscription.items[0].id }, data: { status: "ended" } });
   await assert.rejects(
-    () => assignDeviceToCanonicalService({ subscriptionItemId: subscription.items[0].id, deviceId: stock.id, assignedOn: "2026-12-02" }),
+    () => assignDeviceToCanonicalService({ subscriptionItemId: subscription.items[0].id, deviceId: stock.id, assignedOn: "2026-10-15" }),
     expectValidationCode("ITEM_CLOSED"),
   );
 });
