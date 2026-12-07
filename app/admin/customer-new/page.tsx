@@ -220,6 +220,12 @@ export default async function CustomerNewPage({ searchParams }: Props) {
           primaryContact: contact
             ? { name: contact.name, role: contact.role, email: contact.email, phone: contact.phone }
             : null,
+          mainContact: {
+            firstName: customer.firstName,
+            lastName: customer.lastName,
+            email: customer.email,
+            phone: customer.phone,
+          },
         }}
         outstanding={{
           label: sumByCurrency(openInvoices.map((i) => ({ amount: Number(i.amountDue), currency: i.currency }))),

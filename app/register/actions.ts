@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 
 import { prisma } from "@/lib/db";
+import { formatAdditionalContacts, readAdditionalContacts } from "@/lib/register/additional-contacts";
 
 import type { RegisterFormState } from "./register-form-state";
 
@@ -16,8 +17,7 @@ export async function submitRegistrationRequest(
   const emailRaw = String(formData.get("email") ?? "").trim();
   const emailStored = emailRaw;
   const vehicleDetails = String(formData.get("vehicleDetails") ?? "").trim();
-  const additionalUsersRaw = String(formData.get("additionalUsers") ?? "").trim();
-  const additionalUsers = additionalUsersRaw || null;
+  const additional = readAdditionalContacts(formData);
   const subscriptionOptionId = String(formData.get("subscriptionOptionId") ?? "").trim() || null;
 
   const termInstall = formData.get("termInstallAfterPayment") === "on" || formData.get("termInstallAfterPayment") === "true";
@@ -35,6 +35,9 @@ export async function submitRegistrationRequest(
   }
   if (!vehicleDetails) {
     return { ok: false, error: "Vehicle details are required." };
+  }
+  if ("error" in additional) {
+    return { ok: false, error: additional.error };
   }
   if (!termInstall || !termHardware || !termTravel) {
     return { ok: false, error: "Please confirm all three terms to continue." };
@@ -70,7 +73,8 @@ export async function submitRegistrationRequest(
         phone,
         email: emailStored,
         vehicleDetails,
-        additionalUsers,
+        additionalUsers: additional.contacts.length ? formatAdditionalContacts(additional.contacts) : null,
+        additionalContacts: additional.contacts.length ? additional.contacts : undefined,
         subscriptionOptionId,
         termInstallAfterPayment: termInstall,
         termHardwarePerVehicle: termHardware,

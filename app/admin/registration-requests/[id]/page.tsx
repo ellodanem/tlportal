@@ -6,6 +6,7 @@ import { customerDisplayName } from "@/lib/admin/customer-list";
 import { prisma } from "@/lib/db";
 import { formatPortalDateTime } from "@/lib/portal/timezone-options";
 import { getPortalTimezone } from "@/lib/portal/timezone-settings";
+import { parseStoredAdditionalContacts } from "@/lib/register/additional-contacts";
 import { formatSubscriptionChoiceLabel } from "@/lib/subscription-options/display";
 
 type Props = { params: Promise<{ id: string }> };
@@ -28,6 +29,7 @@ export default async function RegistrationRequestDetailPage({ params }: Props) {
   }
 
   const dup = Boolean(r.matchesCustomerId) || r.otherPendingSameEmail > 0;
+  const additionalContacts = parseStoredAdditionalContacts(r.additionalContacts);
 
   return (
     <div className="flex flex-col gap-8">
@@ -88,7 +90,26 @@ export default async function RegistrationRequestDetailPage({ params }: Props) {
                 {r.vehicleDetails}
               </dd>
             </div>
-            {r.additionalUsers ? (
+            {additionalContacts.length > 0 ? (
+              <div>
+                <dt className="text-zinc-500 dark:text-zinc-400">Additional users</dt>
+                <dd className="mt-2 space-y-2">
+                  {additionalContacts.map((person, index) => (
+                    <div
+                      key={`${person.email}-${person.phone}-${index}`}
+                      className="rounded-lg bg-zinc-50 p-3 text-zinc-900 dark:bg-zinc-950/60 dark:text-zinc-100"
+                    >
+                      <p className="font-medium">{person.name}</p>
+                      <p className="mt-0.5 break-all text-xs text-zinc-600 dark:text-zinc-300">
+                        {person.email}
+                        {person.phone ? ` · ${person.phone}` : ""}
+                      </p>
+                      {person.role ? <p className="mt-0.5 text-xs text-zinc-500">{person.role}</p> : null}
+                    </div>
+                  ))}
+                </dd>
+              </div>
+            ) : r.additionalUsers ? (
               <div>
                 <dt className="text-zinc-500 dark:text-zinc-400">Additional users</dt>
                 <dd className="mt-2 whitespace-pre-wrap rounded-lg bg-zinc-50 p-3 font-mono text-xs text-zinc-900 dark:bg-zinc-950/60 dark:text-zinc-100">

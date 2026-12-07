@@ -6464,3 +6464,15 @@ Local, append-only log of **git commits** and **pushes** for Track Lucia / TL Po
 - Hook runs before upload; if the push fails, this entry still exists (edit or add a follow-up note).
 - Pushed `fd2dcb8..81e17c7` to origin/main.
 
+
+### 2026-12-07 10:27 UTC — commit `8ca2dad`
+
+- fix(registration): show request times in the portal timezone
+- Agent notes: Registration request times were formatted on the Vercel server, which uses UTC, so a 6:00 AM Atlantic submission showed as 10:00 AM. The list and detail pages now format those times in the portal timezone.
+
+
+### 2026-12-07 10:27 UTC — pre-push (`main` → origin) @ `8ca2dad`
+
+- Hook runs before upload; if the push fails, this entry still exists (edit or add a follow-up note).
+- Pushed `81e17c7..8ca2dad` to origin/main.
+

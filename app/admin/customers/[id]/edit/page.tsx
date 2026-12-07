@@ -104,6 +104,12 @@ export default async function EditCustomerPage({ params, searchParams }: Props) 
           <CustomerPortalUsersPanel
             customerId={customer.id}
             showTopBorder={false}
+            mainContact={{
+              firstName: customer.firstName,
+              lastName: customer.lastName,
+              email: customer.email,
+              phone: customer.phone,
+            }}
             users={customer.portalUsers.map((u) => ({
               id: u.id,
               name: u.name,

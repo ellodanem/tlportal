@@ -652,8 +652,10 @@ model RegistrationRequest {
   email     String
 
   vehicleDetails       String              @db.Text
-  /// Optional extra portal users from the registration form (free text, one per line).
+  /// Legacy free-text extra people. New submissions also store structured rows in additionalContacts.
   additionalUsers      String?             @db.Text
+  /// Extra people from the registration form: name, email, phone, and optional role.
+  additionalContacts   Json?
   subscriptionOptionId String?
   subscriptionOption   SubscriptionOption? @relation(fields: [subscriptionOptionId], references: [id], onDelete: SetNull)
 

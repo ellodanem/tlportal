@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 
 import { submitRegistrationRequest } from "@/app/register/actions";
 import {
@@ -9,6 +9,14 @@ import {
 } from "@/app/register/register-form-state";
 
 type SubscriptionRow = { id: string; displayLabel: string };
+
+type AdditionalUserRow = {
+  key: string;
+  name: string;
+  email: string;
+  phone: string;
+  role: string;
+};
 
 function fieldClass() {
   return "mt-1 w-full rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 shadow-sm outline-none ring-emerald-500 focus:border-emerald-500 focus:ring-2 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-50";
@@ -23,6 +31,18 @@ export function RegistrationForm({ subscriptionOptions }: { subscriptionOptions:
     submitRegistrationRequest,
     registerFormInitialState,
   );
+  const [additionalUsers, setAdditionalUsers] = useState<AdditionalUserRow[]>([]);
+
+  function addAdditionalUser() {
+    setAdditionalUsers((current) => [
+      ...current,
+      { key: crypto.randomUUID(), name: "", email: "", phone: "", role: "" },
+    ]);
+  }
+
+  function updateAdditionalUser(key: string, patch: Partial<Omit<AdditionalUserRow, "key">>) {
+    setAdditionalUsers((current) => current.map((row) => (row.key === key ? { ...row, ...patch } : row)));
+  }
 
   if (state.ok === true) {
     return (
@@ -98,21 +118,100 @@ export function RegistrationForm({ subscriptionOptions }: { subscriptionOptions:
         </p>
       </div>
 
-      <div>
-        <label className={labelClass()} htmlFor="reg-additionalUsers">
-          Additional users
-        </label>
-        <textarea
-          id="reg-additionalUsers"
-          name="additionalUsers"
-          rows={4}
-          placeholder={"One person per line, e.g.\nJohn Doe   jdoe@email.com   1758581999"}
-          className={`${fieldClass()} min-h-[96px]`}
-        />
-        <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
-          Optional. List anyone else who should have access (e.g. to view vehicles in the app). For each person, include
-          full name, email, and WhatsApp number on one line, separated by spaces or tabs.
-        </p>
+      <div className="space-y-3">
+        <div>
+          <p className={labelClass()}>Additional users</p>
+          <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+            Optional. Add anyone else who should have access, such as someone who views vehicles in the app. Role can
+            be left blank.
+          </p>
+        </div>
+        {additionalUsers.map((row, index) => (
+          <div
+            key={row.key}
+            className="space-y-3 rounded-lg border border-zinc-200 bg-zinc-50/50 p-3 dark:border-zinc-700 dark:bg-zinc-900/40"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-xs font-medium text-zinc-500 dark:text-zinc-400">User {index + 1}</p>
+              <button
+                type="button"
+                onClick={() => setAdditionalUsers((current) => current.filter((item) => item.key !== row.key))}
+                className="min-h-10 rounded-md px-2 text-sm font-medium text-red-700 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/40"
+              >
+                Remove
+              </button>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label className={labelClass()} htmlFor={`additional-name-${row.key}`}>
+                  Name <span className="text-red-600">*</span>
+                </label>
+                <input
+                  id={`additional-name-${row.key}`}
+                  name="additionalUserName"
+                  type="text"
+                  autoComplete="name"
+                  value={row.name}
+                  onChange={(event) => updateAdditionalUser(row.key, { name: event.target.value })}
+                  className={fieldClass()}
+                />
+              </div>
+              <div>
+                <label className={labelClass()} htmlFor={`additional-email-${row.key}`}>
+                  Email <span className="text-red-600">*</span>
+                </label>
+                <input
+                  id={`additional-email-${row.key}`}
+                  name="additionalUserEmail"
+                  type="email"
+                  autoComplete="email"
+                  value={row.email}
+                  onChange={(event) => updateAdditionalUser(row.key, { email: event.target.value })}
+                  className={fieldClass()}
+                />
+              </div>
+              <div>
+                <label className={labelClass()} htmlFor={`additional-phone-${row.key}`}>
+                  WhatsApp number <span className="text-red-600">*</span>
+                </label>
+                <input
+                  id={`additional-phone-${row.key}`}
+                  name="additionalUserPhone"
+                  type="tel"
+                  autoComplete="tel"
+                  placeholder="e.g. 758…"
+                  value={row.phone}
+                  onChange={(event) => updateAdditionalUser(row.key, { phone: event.target.value })}
+                  className={fieldClass()}
+                />
+              </div>
+              <div>
+                <label className={labelClass()} htmlFor={`additional-role-${row.key}`}>
+                  Role
+                </label>
+                <input
+                  id={`additional-role-${row.key}`}
+                  name="additionalUserRole"
+                  type="text"
+                  placeholder="Optional"
+                  value={row.role}
+                  onChange={(event) => updateAdditionalUser(row.key, { role: event.target.value })}
+                  className={fieldClass()}
+                />
+              </div>
+            </div>
+          </div>
+        ))}
+        <button
+          type="button"
+          onClick={addAdditionalUser}
+          className="inline-flex min-h-10 items-center gap-1.5 rounded-md border border-zinc-300 bg-white px-3 text-sm font-medium text-zinc-800 hover:bg-zinc-50 dark:border-zinc-600 dark:bg-zinc-950 dark:text-zinc-100 dark:hover:bg-zinc-800"
+        >
+          <span aria-hidden="true" className="text-base leading-none">
+            +
+          </span>
+          Add user
+        </button>
       </div>
 
       {subscriptionOptions.length > 0 ? (

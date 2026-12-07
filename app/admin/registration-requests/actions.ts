@@ -3,6 +3,10 @@
 import { revalidatePath } from "next/cache";
 
 import { getSession } from "@/lib/auth/get-session";
+import {
+  formatAdditionalContacts,
+  parseStoredAdditionalContacts,
+} from "@/lib/register/additional-contacts";
 import { buildRegistrationCustomerNotes } from "@/lib/register/build-registration-notes";
 import { prisma } from "@/lib/db";
 import { enableCustomerBillingLifecycle } from "@/lib/services/billing-lifecycle-service";
@@ -56,10 +60,14 @@ export async function approveRegistrationRequest(
     };
   }
 
+  const additionalContacts = parseStoredAdditionalContacts(reg.additionalContacts);
   const notes = buildRegistrationCustomerNotes({
     submittedAt: reg.submittedAt,
     vehicleDetails: reg.vehicleDetails,
-    additionalUsers: reg.additionalUsers,
+    additionalUsers: additionalContacts.length
+      ? formatAdditionalContacts(additionalContacts)
+      : reg.additionalUsers,
+    additionalUsersAsContacts: additionalContacts.length > 0,
     subscriptionLabel:
       reg.subscriptionOption != null
         ? formatSubscriptionChoiceLabel(
@@ -83,6 +91,16 @@ export async function approveRegistrationRequest(
           phone: reg.phone,
           notes,
           tags: ["from-registration"],
+          contacts: additionalContacts.length
+            ? {
+                create: additionalContacts.map((contact) => ({
+                  name: contact.name,
+                  email: contact.email,
+                  phone: contact.phone,
+                  role: contact.role,
+                })),
+              }
+            : undefined,
         },
       });
       await tx.registrationRequest.update({
@@ -119,6 +137,7 @@ export async function approveRegistrationRequest(
 
   revalidatePath("/admin/registration-requests");
   revalidatePath("/admin/customers");
+  revalidatePath("/admin/customer-new");
   revalidatePath(`/admin/customers/${customerId}/edit`);
   revalidatePath(`/admin/subscriptions/customers/${customerId}/billing`);
   return {

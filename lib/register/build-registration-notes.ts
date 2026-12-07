@@ -2,6 +2,8 @@ export type RegistrationNotesInput = {
   submittedAt: Date;
   vehicleDetails: string;
   additionalUsers: string | null;
+  /** True when those people are saved as customer contacts on approval. */
+  additionalUsersAsContacts?: boolean;
   subscriptionLabel: string | null;
   termInstallAfterPayment: boolean;
   termHardwarePerVehicle: boolean;
@@ -24,7 +26,9 @@ export function buildRegistrationCustomerNotes(input: RegistrationNotesInput): s
   ];
   if (additional) {
     lines.push(
-      "Additional users (from form; staff: provision access as needed):",
+      input.additionalUsersAsContacts
+        ? "Additional users (added as customer contacts):"
+        : "Additional users (from form; staff: provision access as needed):",
       additional,
       "",
     );

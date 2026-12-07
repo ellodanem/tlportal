@@ -13,6 +13,7 @@ import { CustomerGpsCard } from "@/components/admin/customer-new/customer-gps-ca
 import { CnIcon, type CustomerNewIconName } from "@/components/admin/customer-new/icons";
 import { RestoreCustomerButton } from "@/components/admin/customer-new/restore-customer-button";
 import { customerNewEditHref, type CustomerNewTab } from "@/lib/admin/customer-new";
+import type { PortalMainContact } from "@/lib/admin/portal-main-contact";
 import { CUSTOMER_WORKSPACE_TABS, customerWorkspacePath } from "@/lib/admin/customer-workspace-path";
 
 export type SnapshotSubscription = {
@@ -44,6 +45,7 @@ export type CustomerDetailData = {
   contacts: CustomerContactRow[];
   openAssignmentCount: number;
   primaryContact: { name: string | null; role: string | null; email: string | null; phone: string | null } | null;
+  mainContact: PortalMainContact;
 };
 
 export type CustomerDetailProps = {
@@ -357,7 +359,12 @@ export function CustomerDetail({
 
         {activeTab === "portal" ? (
           <section className={`${cardClass} p-4 @lg:p-5`}>
-            <CustomerPortalUsersPanel customerId={customer.id} showTopBorder={false} users={customer.portalUsers} />
+            <CustomerPortalUsersPanel
+              customerId={customer.id}
+              showTopBorder={false}
+              users={customer.portalUsers}
+              mainContact={customer.mainContact}
+            />
           </section>
         ) : null}
 

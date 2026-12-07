@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useState, type ReactNode } from "react";
+import { useActionState, useEffect, useRef, useState, type ChangeEvent, type ReactNode } from "react";
 import { useFormStatus } from "react-dom";
 
 import {
@@ -11,6 +11,12 @@ import {
   type PortalUserFormState,
 } from "@/app/admin/customers/portal-user-actions";
 import { CopyValueButton } from "@/components/admin/copy-value-button";
+import {
+  hasPortalMainContact,
+  portalUserDraftFromMainContact,
+  type PortalMainContact,
+  type PortalUserContactDraft,
+} from "@/lib/admin/portal-main-contact";
 
 export type PortalUserRow = {
   id: string;
@@ -22,6 +28,13 @@ export type PortalUserRow = {
   hasPassword: boolean;
   role: string | null;
   notes: string | null;
+};
+
+const emptyContactDraft: PortalUserContactDraft = {
+  name: "",
+  email: "",
+  phone: "",
+  traqcareUsername: "",
 };
 
 const inputClass =
@@ -42,14 +55,32 @@ function SubmitButton({ label, pendingLabel }: { label: string; pendingLabel: st
   );
 }
 
+function contactFieldProps(
+  value: string | undefined,
+  fallback: string,
+  onChange?: (value: string) => void,
+):
+  | { value: string; onChange: (event: ChangeEvent<HTMLInputElement>) => void }
+  | { defaultValue: string } {
+  if (value !== undefined && onChange) {
+    return { value, onChange: (event) => onChange(event.target.value) };
+  }
+  return { defaultValue: fallback };
+}
+
 function PortalUserFields({
   defaults,
   hasStoredPassword = false,
   idPrefix,
+  draft,
+  onDraftChange,
 }: {
   defaults?: Partial<PortalUserRow>;
   hasStoredPassword?: boolean;
   idPrefix: string;
+  /** When set, name, email, phone, and username are controlled (add form). */
+  draft?: PortalUserContactDraft;
+  onDraftChange?: (patch: Partial<PortalUserContactDraft>) => void;
 }) {
   return (
     <div className="grid gap-3 sm:grid-cols-2">
@@ -60,7 +91,7 @@ function PortalUserFields({
         <input
           id={`${idPrefix}-name`}
           name="name"
-          defaultValue={defaults?.name ?? ""}
+          {...contactFieldProps(draft?.name, defaults?.name ?? "", (name) => onDraftChange?.({ name }))}
           className={`mt-1 ${inputClass}`}
           placeholder="Person’s name"
         />
@@ -85,7 +116,7 @@ function PortalUserFields({
           id={`${idPrefix}-email`}
           name="email"
           type="email"
-          defaultValue={defaults?.email ?? ""}
+          {...contactFieldProps(draft?.email, defaults?.email ?? "", (email) => onDraftChange?.({ email }))}
           className={`mt-1 ${inputClass}`}
         />
       </div>
@@ -96,7 +127,7 @@ function PortalUserFields({
         <input
           id={`${idPrefix}-phone`}
           name="phone"
-          defaultValue={defaults?.phone ?? ""}
+          {...contactFieldProps(draft?.phone, defaults?.phone ?? "", (phone) => onDraftChange?.({ phone }))}
           className={`mt-1 ${inputClass}`}
         />
       </div>
@@ -108,7 +139,9 @@ function PortalUserFields({
           id={`${idPrefix}-username`}
           name="traqcareUsername"
           autoComplete="off"
-          defaultValue={defaults?.traqcareUsername ?? ""}
+          {...contactFieldProps(draft?.traqcareUsername, defaults?.traqcareUsername ?? "", (traqcareUsername) =>
+            onDraftChange?.({ traqcareUsername }),
+          )}
           className={`mt-1 ${inputClass}`}
         />
       </div>
@@ -147,14 +180,41 @@ function PortalUserFields({
   );
 }
 
-function AddPortalUserForm({ customerId }: { customerId: string }) {
+function AddPortalUserForm({
+  customerId,
+  mainContact,
+}: {
+  customerId: string;
+  mainContact?: PortalMainContact | null;
+}) {
   const [state, action] = useActionState(createPortalUserAction, {} as PortalUserFormState);
+  const [draft, setDraft] = useState<PortalUserContactDraft>(emptyContactDraft);
+  const canCopy = hasPortalMainContact(mainContact);
+
+  useEffect(() => {
+    if (state.ok) setDraft(emptyContactDraft);
+  }, [state.ok]);
 
   return (
     <form action={action} className="space-y-3 rounded-lg border border-zinc-200 bg-zinc-50/70 p-3 dark:border-zinc-700 dark:bg-zinc-950/40">
       <input type="hidden" name="customerId" value={customerId} />
-      <p className="text-sm font-medium text-zinc-900 dark:text-zinc-50">Add portal user</p>
-      <PortalUserFields idPrefix={`add-${customerId}`} />
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm font-medium text-zinc-900 dark:text-zinc-50">Add portal user</p>
+        {canCopy && mainContact ? (
+          <button
+            type="button"
+            onClick={() => setDraft(portalUserDraftFromMainContact(mainContact))}
+            className="rounded-md border border-zinc-300 bg-white px-3 py-1.5 text-sm font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
+          >
+            Copy main contact
+          </button>
+        ) : null}
+      </div>
+      <PortalUserFields
+        idPrefix={`add-${customerId}`}
+        draft={draft}
+        onDraftChange={(patch) => setDraft((current) => ({ ...current, ...patch }))}
+      />
       {state.error ? <p className="text-sm text-red-700 dark:text-red-400">{state.error}</p> : null}
       {state.ok && state.message ? <p className="text-sm text-emerald-800 dark:text-emerald-400">{state.message}</p> : null}
       <SubmitButton label="Add user" pendingLabel="Adding…" />
@@ -431,11 +491,14 @@ export function CustomerPortalUsersPanel({
   customerId,
   users,
   showTopBorder = true,
+  mainContact,
 }: {
   customerId: string;
   users: PortalUserRow[];
   /** When false, omit the top border (e.g. standalone edit-page card). */
   showTopBorder?: boolean;
+  /** Customer profile name, email, and phone — used to prefill a new portal user. */
+  mainContact?: PortalMainContact | null;
 }) {
   return (
     <div
@@ -459,7 +522,11 @@ export function CustomerPortalUsersPanel({
         </div>
       )}
 
-      <AddPortalUserForm key={users.map((u) => u.id).join(",")} customerId={customerId} />
+      <AddPortalUserForm
+        key={users.map((u) => u.id).join(",")}
+        customerId={customerId}
+        mainContact={mainContact}
+      />
     </div>
   );
 }
