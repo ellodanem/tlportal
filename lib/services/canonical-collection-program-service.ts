@@ -228,7 +228,7 @@ export async function armCollectionProgram(input: {
   const subscription = await loadArmedTarget(input.subscriptionId);
   if (subscription.controlMode !== "canonical") fail("NOT_CANONICAL", "Only a subscription workspace agreement can use Collection.");
   if (subscription.collectionMethod !== "stripe_autocharge") fail("NOT_CARD_BILLING", "Set collection to automatic card billing first.");
-  if (!subscription.nextBillingDate) fail("NEXT_BILLING_DATE_REQUIRED", "Set the first charge date before arming Collection.");
+  if (!subscription.nextBillingDate) fail("NEXT_BILLING_DATE_REQUIRED", "Set the first charge date before scheduling Collection.");
   if (subscription.providerLinks.length) fail("ALREADY_LINKED", "This subscription already has a card on file.");
   if (subscription.collectionProgram?.status === "armed") fail("ALREADY_ARMED", "Collection is already waiting to send Checkout.");
 
@@ -263,7 +263,7 @@ export async function armCollectionProgram(input: {
 
   await recordOperationalEvent({
     category: "subscription.collection_program_armed",
-    summary: `Collection armed. Card-on-file Checkout starts ${utcDayString(collectionCardLinkStartDate(subscription.nextBillingDate))}.`,
+    summary: `Collection scheduled. Card-on-file Checkout starts ${utcDayString(collectionCardLinkStartDate(subscription.nextBillingDate))}.`,
     customerId: subscription.customerId,
     actorUserId: input.staffUserId,
     payload: { subscriptionId: subscription.id, firstChargeDate: utcDayString(subscription.nextBillingDate) },
@@ -276,6 +276,7 @@ export async function armCollectionProgram(input: {
     hasOpenStripeLink: false,
     lastCardLinkSentOn: program.lastCardLinkSentOn,
     lastPayNowSentOn: program.lastPayNowSentOn,
+    graceDays: subscription.gracePeriodDays,
   });
   if (action === "send_card_on_file" || action === "send_pay_now") {
     const sent = await runCollectionSend(subscription.id, action, input.staffUserId);
@@ -286,7 +287,7 @@ export async function armCollectionProgram(input: {
 
 export async function cancelCollectionProgram(input: { subscriptionId: string; staffUserId: string }): Promise<void> {
   const subscription = await loadArmedTarget(input.subscriptionId);
-  if (subscription.collectionProgram?.status !== "armed") fail("NOT_ARMED", "There is no armed Collection program to cancel.");
+  if (subscription.collectionProgram?.status !== "armed") fail("NOT_ARMED", "There is no scheduled Collection to cancel.");
   if (subscription.providerLinks.length) fail("ALREADY_LINKED", "A card is already on file, so Collection has finished.");
   await prisma.subscriptionCollectionProgram.update({
     where: { id: subscription.collectionProgram.id },
@@ -369,6 +370,7 @@ export async function processCanonicalCollectionPrograms(now = new Date()): Prom
         select: {
           id: true,
           nextBillingDate: true,
+          gracePeriodDays: true,
           providerLinks: { where: { provider: "stripe", endedAt: null }, select: { id: true } },
         },
       },
@@ -386,6 +388,7 @@ export async function processCanonicalCollectionPrograms(now = new Date()): Prom
       lastCardLinkSentOn: program.lastCardLinkSentOn,
       lastPayNowSentOn: program.lastPayNowSentOn,
       leadDays: program.leadDays,
+      graceDays: program.customerSubscription.gracePeriodDays,
     });
     try {
       if (action === "complete") {

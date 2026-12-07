@@ -10,20 +10,29 @@
  */
 import { Prisma } from "@prisma/client";
 
+import { startOfUtcDay } from "@/lib/billing/recurring-period";
+
 import {
   canonicalSubscriptionDisplayName,
   canonicalSubscriptionWorkspacePresentation,
   isOperationalCanonicalSubscription,
   type CanonicalSubscriptionAdminRow,
 } from "./canonical-subscription-admin";
+import {
+  collectionCardLinkStartDate,
+  collectionLastAutomaticSendDate,
+  collectionSendCutoffApplies,
+} from "./canonical-collection-program";
 
-export const WORKSPACE_STATUS_FILTERS = ["all", "active", "attention", "paused", "history"] as const;
+export const WORKSPACE_STATUS_FILTERS = ["all", "active", "attention", "waiting", "scheduled", "paused", "history"] as const;
 export type WorkspaceStatusFilter = (typeof WORKSPACE_STATUS_FILTERS)[number];
 
 export const WORKSPACE_STATUS_LABELS: Record<WorkspaceStatusFilter, string> = {
   all: "All statuses",
   active: "Active",
   attention: "Needs attention",
+  waiting: "Waiting on customer",
+  scheduled: "Scheduled",
   paused: "Paused",
   history: "Ended / history",
 };
@@ -32,7 +41,7 @@ export const WORKSPACE_SORT_KEYS = ["customer", "services", "recurring", "renewa
 export type WorkspaceSortKey = (typeof WORKSPACE_SORT_KEYS)[number];
 export type WorkspaceSortDirection = "asc" | "desc";
 
-export const WORKSPACE_DEFAULT_PAGE_SIZE = 20;
+export const WORKSPACE_DEFAULT_PAGE_SIZE = 25;
 
 export type WorkspaceQuery = {
   query?: string;
@@ -45,6 +54,8 @@ export type WorkspaceQuery = {
   direction?: WorkspaceSortDirection;
   page?: number;
   pageSize?: number;
+  /** Clock for date-based statuses (Scheduled, Awaiting, Overdue). Defaults to now. */
+  now?: Date;
 };
 
 /** Normalises raw URL search params. Unknown values fall back to safe defaults. */
@@ -98,53 +109,232 @@ export function isBillingReviewRequired(row: CanonicalSubscriptionAdminRow): boo
     && (row.controlMode === "shadow" || ["migrated_shadow_read_only", "shadow_read_only"].includes(row.access));
 }
 
-/**
- * Actionable problems only: unfinished setup, billing review, or a collection /
- * provider alert. Active, paused, pending, and ended are ordinary statuses.
- * These are the same three conditions the former "Next actions" panel counted,
- * evaluated once per subscription so nothing is double counted.
- */
-export function subscriptionNeedsAttention(row: CanonicalSubscriptionAdminRow): boolean {
-  return !row.historical && (isSetupRequired(row) || isBillingReviewRequired(row) || row.attentionRequired);
-}
-
 export type WorkspaceStatusTone = "active" | "attention" | "alert" | "paused" | "neutral" | "ended";
+
+/**
+ * Who has to act next:
+ * - `needs_you`: staff must do something (setup, a failure, an overdue balance).
+ * - `waiting`: the customer (or Stripe's retries) must act; nothing for staff yet.
+ * - `scheduled`: collection is set up and waiting for a date.
+ */
+export type WorkspaceStatusGroup = "needs_you" | "waiting" | "scheduled" | "ok" | "paused" | "other" | "ended";
 
 export type WorkspaceStatusView = {
   label: string;
   tone: WorkspaceStatusTone;
   detail: string | null;
-  /** Lower sorts first: attention, active, paused, other, ended. */
+  /** Lower sorts first. Problems staff must fix come before things that are only waiting. */
   rank: number;
+  group: WorkspaceStatusGroup;
 };
+
+/** Sort order, most urgent first. Several statuses can apply; the lowest rank wins. */
+const STATUS_RANK = {
+  providerIssue: 0,
+  paymentFailed: 1,
+  overdue: 2,
+  needsReview: 3,
+  paymentRetrying: 4,
+  awaitingPayment: 5,
+  awaitingCard: 6,
+  setupRequired: 7,
+  readyToSchedule: 8,
+  scheduled: 9,
+  active: 10,
+  paused: 11,
+  other: 12,
+  ended: 13,
+} as const;
 
 function titleCase(value: string): string {
   const text = value.replaceAll("_", " ").trim();
   return text ? text.charAt(0).toUpperCase() + text.slice(1) : "Unknown";
 }
 
-export function subscriptionStatusView(row: CanonicalSubscriptionAdminRow): WorkspaceStatusView {
-  const presentation = canonicalSubscriptionWorkspacePresentation(row);
+function dateText(value: Date): string {
+  return formatWorkspaceDate(value) ?? "";
+}
+
+function linksSentText(count: number): string {
+  return count > 0 ? ` ${count} checkout link${count === 1 ? "" : "s"} sent so far.` : "";
+}
+
+/**
+ * A draft that is ready to be scheduled for collection: card billing, a first charge date,
+ * a billing cadence, at least one service, and no Collection program yet. A canceled program
+ * sends the draft back to Setup required, so it is not "ready" until someone reviews it.
+ */
+export function isReadyToSchedule(row: CanonicalSubscriptionAdminRow): boolean {
+  const facts = row.collectionFacts;
+  return isSetupRequired(row)
+    && row.collectionMethod === "stripe_autocharge"
+    && row.nextBillingDate != null
+    && row.billingIntervalMonths != null
+    && row.itemCount > 0
+    && !facts?.hasCardOnFile
+    && !facts?.program;
+}
+
+/**
+ * The one status shown for a subscription. It reads the same facts the Collection tab
+ * does, so the list never claims "Setup required" for an agreement that is already
+ * scheduled. Priority is top to bottom; see STATUS_RANK.
+ *
+ * Stripe mapping assumes the usual retry behavior: `past_due` means Stripe is still
+ * retrying the card, and `unpaid` or `canceled` means the retries are finished.
+ */
+export function subscriptionStatusView(row: CanonicalSubscriptionAdminRow, now: Date = new Date()): WorkspaceStatusView {
   if (row.historical) {
-    return { label: "Ended", tone: "ended", detail: titleCase(row.lifecycleStatus), rank: 4 };
-  }
-  if (isSetupRequired(row)) {
-    return { label: "Setup required", tone: "attention", detail: presentation.issueDetail, rank: 0 };
+    return { label: "Ended", tone: "ended", detail: titleCase(row.lifecycleStatus), rank: STATUS_RANK.ended, group: "ended" };
   }
   if (isBillingReviewRequired(row)) {
     return {
       label: "Needs review",
       tone: "attention",
       detail: "Billing authority for this record is still being reviewed.",
-      rank: 0,
+      rank: STATUS_RANK.needsReview,
+      group: "needs_you",
     };
   }
-  if (row.attentionRequired) {
-    return { label: "Collection alert", tone: "alert", detail: presentation.issueDetail, rank: 0 };
+
+  const facts = row.collectionFacts;
+  const program = facts?.program ?? null;
+  const today = startOfUtcDay(now);
+
+  if (row.providerStatus === "attention") {
+    return {
+      label: "Provider issue",
+      tone: "alert",
+      detail: "A Stripe link or operation failed and needs review. This is not a declined card.",
+      rank: STATUS_RANK.providerIssue,
+      group: "needs_you",
+    };
   }
-  if (row.lifecycleStatus === "paused") return { label: "Paused", tone: "paused", detail: null, rank: 2 };
-  if (row.lifecycleStatus === "active") return { label: "Active", tone: "active", detail: null, rank: 1 };
-  return { label: titleCase(row.lifecycleStatus), tone: "neutral", detail: null, rank: 3 };
+
+  if (facts?.stripeStatus === "unpaid" || facts?.stripeStatus === "canceled") {
+    return {
+      label: "Payment failed",
+      tone: "alert",
+      detail: "Stripe could not collect the payment and has finished retrying.",
+      rank: STATUS_RANK.paymentFailed,
+      group: "needs_you",
+    };
+  }
+
+  // A scheduled program that has not produced a card yet.
+  const armed = program && program.status === "armed" && !facts?.hasCardOnFile ? program : null;
+  const firstCharge = armed ? startOfUtcDay(armed.firstChargeDate) : null;
+  const lastAutomaticSend = firstCharge ? collectionLastAutomaticSendDate(firstCharge, facts?.gracePeriodDays ?? 0) : null;
+  const payNowOverdue = Boolean(firstCharge && lastAutomaticSend && today.getTime() > lastAutomaticSend.getTime());
+  // Rows built without collection facts fall back to the combined attention flag, after setup.
+  const invoiceOverdue = facts ? facts.invoicePastGrace : row.attentionRequired && !isSetupRequired(row);
+
+  if (invoiceOverdue) {
+    return {
+      label: "Overdue",
+      tone: "alert",
+      detail: "An invoice is past its due date and the grace period.",
+      rank: STATUS_RANK.overdue,
+      group: "needs_you",
+    };
+  }
+  if (payNowOverdue && firstCharge && lastAutomaticSend) {
+    const stopped = collectionSendCutoffApplies(firstCharge);
+    return {
+      label: "Overdue",
+      tone: "alert",
+      detail: stopped
+        ? `No card on file after the ${facts?.gracePeriodDays ?? 0}-day grace period. Automatic links stopped after ${dateText(lastAutomaticSend)}.${linksSentText(facts?.linksSent ?? 0)}`
+        : `No card on file after the grace period. Pay-now links are still being sent daily.${linksSentText(facts?.linksSent ?? 0)}`,
+      rank: STATUS_RANK.overdue,
+      group: "needs_you",
+    };
+  }
+
+  if (facts?.stripeStatus === "past_due") {
+    return {
+      label: "Payment retrying",
+      tone: "attention",
+      detail: "The card payment failed and Stripe is retrying it.",
+      rank: STATUS_RANK.paymentRetrying,
+      group: "waiting",
+    };
+  }
+
+  if (armed && firstCharge && lastAutomaticSend) {
+    const cardLinkStart = collectionCardLinkStartDate(firstCharge, armed.leadDays);
+    if (today.getTime() >= firstCharge.getTime()) {
+      const sent = armed.lastPayNowSentOn
+        ? `Pay-now link sent ${dateText(armed.lastPayNowSentOn)}.`
+        : "Pay-now link goes out with the next daily run.";
+      const resend = collectionSendCutoffApplies(firstCharge)
+        ? ` A new link goes out daily until ${dateText(lastAutomaticSend)}.`
+        : " A new link goes out daily.";
+      return {
+        label: "Awaiting payment",
+        tone: "attention",
+        detail: `${sent}${resend}${linksSentText(facts?.linksSent ?? 0)}`,
+        rank: STATUS_RANK.awaitingPayment,
+        group: "waiting",
+      };
+    }
+    if (today.getTime() >= cardLinkStart.getTime()) {
+      return {
+        label: "Awaiting card",
+        tone: "attention",
+        detail: `${armed.lastCardLinkSentOn ? `Card link sent ${dateText(armed.lastCardLinkSentOn)}.` : "Card link goes out with the next daily run."} First charge ${dateText(firstCharge)}.`,
+        rank: STATUS_RANK.awaitingCard,
+        group: "waiting",
+      };
+    }
+    return {
+      label: "Scheduled",
+      tone: "neutral",
+      detail: `Card link goes out ${dateText(cardLinkStart)}. First charge ${dateText(firstCharge)}.`,
+      rank: STATUS_RANK.scheduled,
+      group: "scheduled",
+    };
+  }
+
+  if (isSetupRequired(row)) {
+    if (isReadyToSchedule(row)) {
+      return {
+        label: "Ready to schedule",
+        tone: "attention",
+        detail: row.nextBillingDate
+          ? `Card collection can be scheduled. First charge ${dateText(row.nextBillingDate)}.`
+          : "Card collection can be scheduled.",
+        rank: STATUS_RANK.readyToSchedule,
+        group: "needs_you",
+      };
+    }
+    return {
+      label: "Setup required",
+      tone: "attention",
+      detail: program?.status === "canceled"
+        ? "Collection was canceled. Review the setup, then schedule it again."
+        : canonicalSubscriptionWorkspacePresentation(row).issueDetail,
+      rank: STATUS_RANK.setupRequired,
+      group: "needs_you",
+    };
+  }
+
+  if (row.lifecycleStatus === "paused") return { label: "Paused", tone: "paused", detail: null, rank: STATUS_RANK.paused, group: "paused" };
+  if (row.lifecycleStatus === "active") return { label: "Active", tone: "active", detail: null, rank: STATUS_RANK.active, group: "ok" };
+  return { label: titleCase(row.lifecycleStatus), tone: "neutral", detail: null, rank: STATUS_RANK.other, group: "other" };
+}
+
+/** Staff must act: setup, review, a failure, or an overdue balance. */
+export function subscriptionNeedsAttention(row: CanonicalSubscriptionAdminRow, now: Date = new Date()): boolean {
+  return !row.historical && subscriptionStatusView(row, now).group === "needs_you";
+}
+
+export function subscriptionWaitingOnCustomer(row: CanonicalSubscriptionAdminRow, now: Date = new Date()): boolean {
+  return !row.historical && subscriptionStatusView(row, now).group === "waiting";
+}
+
+export function subscriptionIsScheduled(row: CanonicalSubscriptionAdminRow, now: Date = new Date()): boolean {
+  return !row.historical && subscriptionStatusView(row, now).group === "scheduled";
 }
 
 export function cadenceLabel(months: number | null): string {
@@ -204,13 +394,15 @@ export function formatWorkspaceDate(value: Date | null): string | null {
 /* Filtering, grouping, sorting, pagination                            */
 /* ------------------------------------------------------------------ */
 
-function matchesStatus(row: CanonicalSubscriptionAdminRow, status: WorkspaceStatusFilter): boolean {
+function matchesStatus(row: CanonicalSubscriptionAdminRow, status: WorkspaceStatusFilter, now: Date): boolean {
   switch (status) {
     // The working list. Ended and canceled records stay on Ended / history.
     case "all": return !row.historical;
     // Same predicate as the Active Subscriptions summary figure.
     case "active": return isOperationalCanonicalSubscription(row);
-    case "attention": return subscriptionNeedsAttention(row);
+    case "attention": return subscriptionNeedsAttention(row, now);
+    case "waiting": return subscriptionWaitingOnCustomer(row, now);
+    case "scheduled": return subscriptionIsScheduled(row, now);
     case "paused": return !row.historical && row.lifecycleStatus === "paused";
     case "history": return row.historical;
   }
@@ -257,7 +449,7 @@ export type WorkspaceMetrics = {
   currencyCount: number;
 };
 
-export function computeWorkspaceMetrics(rows: CanonicalSubscriptionAdminRow[]): WorkspaceMetrics {
+export function computeWorkspaceMetrics(rows: CanonicalSubscriptionAdminRow[], now: Date = new Date()): WorkspaceMetrics {
   const canonical = rows.filter((row) => row.controlMode !== "legacy");
   const operational = canonical.filter((row) => !row.historical && isOperationalCanonicalSubscription(row));
   const currencies = [...new Set(operational.map((row) => row.currency).filter(Boolean))].sort();
@@ -267,7 +459,7 @@ export function computeWorkspaceMetrics(rows: CanonicalSubscriptionAdminRow[]): 
     totalCount: canonical.filter((row) => !row.historical).length,
     activeCount: operational.length,
     activeDeviceCount: 0,
-    needsAttentionCount: canonical.filter(subscriptionNeedsAttention).length,
+    needsAttentionCount: canonical.filter((row) => subscriptionNeedsAttention(row, now)).length,
     operationalMrr: currencies.length === 1 ? Number(mrr.toFixed(2)) : null,
     operationalMrrCurrency: currencies.length === 1 ? currencies[0] : null,
     currencyCount: currencies.length,
@@ -294,7 +486,7 @@ function currentRows(group: WorkspaceGroup): CanonicalSubscriptionAdminRow[] {
   return current.length ? current : group.rows;
 }
 
-function groupSortValue(group: WorkspaceGroup, key: WorkspaceSortKey): number | null {
+function groupSortValue(group: WorkspaceGroup, key: WorkspaceSortKey, now: Date): number | null {
   const rows = currentRows(group);
   switch (key) {
     case "customer": return null;
@@ -305,7 +497,7 @@ function groupSortValue(group: WorkspaceGroup, key: WorkspaceSortKey): number | 
       const dates = rows.map((row) => row.nextBillingDate?.getTime()).filter((value): value is number => value != null);
       return dates.length ? Math.min(...dates) : null;
     }
-    case "status": return Math.min(...group.rows.map((row) => subscriptionStatusView(row).rank));
+    case "status": return Math.min(...group.rows.map((row) => subscriptionStatusView(row, now).rank));
   }
 }
 
@@ -313,12 +505,13 @@ export function sortWorkspaceGroups(
   groups: WorkspaceGroup[],
   key: WorkspaceSortKey,
   direction: WorkspaceSortDirection,
+  now: Date = new Date(),
 ): WorkspaceGroup[] {
   const sign = direction === "desc" ? -1 : 1;
   return [...groups].sort((left, right) => {
     if (key !== "customer") {
-      const a = groupSortValue(left, key);
-      const b = groupSortValue(right, key);
+      const a = groupSortValue(left, key, now);
+      const b = groupSortValue(right, key, now);
       // Unscheduled / empty values always sit last regardless of direction.
       if (a == null && b != null) return 1;
       if (a != null && b == null) return -1;
@@ -352,6 +545,7 @@ export function buildSubscriptionWorkspace(
   // Legacy rows are not canonical subscriptions; they stay on their existing pages.
   const rows = allRows.filter((row) => row.controlMode !== "legacy");
   const status = query.status ?? "all";
+  const now = query.now ?? new Date();
   // On the working list, ended records are not a hidden filter result. Other filters still
   // count them so "1 of 2 subscriptions" stays true when staff narrow the list.
   const totals = new Map<string, number>();
@@ -363,7 +557,7 @@ export function buildSubscriptionWorkspace(
   const tokens = (query.query ?? "").toLowerCase().split(/\s+/).filter(Boolean);
   const matching = rows.filter((row) =>
     (!query.customerId || row.customerId === query.customerId) &&
-    matchesText(row, tokens) && matchesStatus(row, status) && matchesCadence(row, query.cadence));
+    matchesText(row, tokens) && matchesStatus(row, status, now) && matchesCadence(row, query.cadence));
 
   // Group by canonical customer id. The display name is never used as a key.
   const byCustomer = new Map<string, WorkspaceGroup>();
@@ -380,7 +574,7 @@ export function buildSubscriptionWorkspace(
   const groups = [...byCustomer.values()];
   for (const group of groups) group.rows.sort(compareWithinGroup);
 
-  const sorted = sortWorkspaceGroups(groups, query.sort ?? "customer", query.direction ?? "asc");
+  const sorted = sortWorkspaceGroups(groups, query.sort ?? "customer", query.direction ?? "asc", now);
   const pageSize = Math.min(Math.max(query.pageSize ?? WORKSPACE_DEFAULT_PAGE_SIZE, 1), 100);
   const pageCount = Math.max(1, Math.ceil(sorted.length / pageSize));
   const page = Math.min(Math.max(query.page ?? 1, 1), pageCount);
@@ -392,7 +586,7 @@ export function buildSubscriptionWorkspace(
     .map((months) => ({ value: months == null ? "none" : String(months), label: cadenceLabel(months) }));
 
   return {
-    metrics: computeWorkspaceMetrics(rows),
+    metrics: computeWorkspaceMetrics(rows, now),
     groups: sorted.slice((page - 1) * pageSize, page * pageSize),
     groupTotal: sorted.length,
     subscriptionTotal: matching.length,
@@ -446,6 +640,8 @@ export type CustomerGroupView = {
 
 export type WorkspaceFormatters = {
   money: (amount: number, currency: string) => string;
+  /** Clock for date-based statuses. Defaults to now. */
+  now?: Date;
 };
 
 export const SUBSCRIPTION_DETAILS_PATH = "/admin/subscriptions/canonical";
@@ -473,7 +669,7 @@ export function subscriptionRowView(
     recurring: hasRecurring ? formatters.money(Number(recurringTotal), row.currency) : null,
     recurringPeriod: hasRecurring ? cadencePeriodSuffix(row.billingIntervalMonths) || null : null,
     nextCycle: formatWorkspaceDate(row.nextBillingDate) ?? "\u2014",
-    status: subscriptionStatusView(row),
+    status: subscriptionStatusView(row, formatters.now),
   };
 }
 
@@ -536,24 +732,30 @@ export function customerGroupView(group: WorkspaceGroup, formatters: WorkspaceFo
       ? MULTIPLE_SCHEDULES_LABEL
       : formatWorkspaceDate(current[0].nextBillingDate) ?? "\u2014";
 
-  // Customer-level status never reads "Active" while a visible subscription needs attention.
-  const attention = current.filter(subscriptionNeedsAttention);
-  const statusViews = current.map(subscriptionStatusView);
+  // Customer-level status shows the most urgent status among the visible subscriptions, so a
+  // customer never reads "Active" while one of its subscriptions needs attention.
+  const statusViews = current.map((row) => subscriptionStatusView(row, formatters.now));
   const labels = [...new Set(statusViews.map((view) => view.label))];
+  const worst = [...statusViews].sort((a, b) => a.rank - b.rank)[0];
+  const needsYou = statusViews.filter((view) => view.group === "needs_you").length;
+  const waiting = statusViews.filter((view) => view.group === "waiting").length;
   let status: WorkspaceStatusView;
   if (!hasCurrent) {
-    status = { label: "Ended", tone: "ended", detail: null, rank: 4 };
-  } else if (attention.length > 0) {
-    status = {
-      label: "Needs attention",
-      tone: statusViews.some((view) => view.tone === "alert") ? "alert" : "attention",
-      detail: `${attention.length} of ${plural(current.length, "subscription")} need attention`,
-      rank: 0,
-    };
+    status = { label: "Ended", tone: "ended", detail: null, rank: STATUS_RANK.ended, group: "ended" };
   } else if (labels.length === 1) {
     status = statusViews[0];
+  } else if (needsYou > 0) {
+    status = {
+      ...worst,
+      detail: `${needsYou} of ${plural(current.length, "subscription")} need attention. ${labels.join(", ")}.`,
+    };
+  } else if (waiting > 0) {
+    status = {
+      ...worst,
+      detail: `${waiting} of ${plural(current.length, "subscription")} waiting on the customer. ${labels.join(", ")}.`,
+    };
   } else {
-    status = { label: "Mixed", tone: "neutral", detail: labels.join(", "), rank: 3 };
+    status = { label: "Mixed", tone: "neutral", detail: labels.join(", "), rank: STATUS_RANK.other, group: "other" };
   }
 
   const collections = [...new Set(current.map((row) => collectionMethodLabel(row.collectionMethod)))];

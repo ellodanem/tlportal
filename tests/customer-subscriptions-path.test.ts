@@ -25,6 +25,7 @@ test("the customer param is read from the URL and filters the workspace by id", 
     { id: "s3", customerId: "c2", customer: "Plastic Solutions Ltd" },
   ].map((row) => ({
     ...row, name: "GPS tracking", reference: null, controlMode: "canonical", historical: false,
+    lifecycleStatus: "active", access: "canonical_operational", attentionRequired: false, providerStatus: "not_applicable",
     billingIntervalMonths: 1, itemCount: 1, normalizedMrr: "30", nextBillingDate: null,
   })) as unknown as Parameters<typeof buildSubscriptionWorkspace>[0];
   const result = buildSubscriptionWorkspace(rows, { customerId: "c1" });

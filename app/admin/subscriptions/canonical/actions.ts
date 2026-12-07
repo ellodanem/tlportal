@@ -330,7 +330,7 @@ export async function armCollectionProgramAction(
         ? "The first charge is due, so pay-now Checkout was sent."
         : "Card-on-file Checkout was sent because the first charge is within three days." };
     }
-    return { message: "Collection is armed. Checkout will be sent three days before the first charge." };
+    return { message: "Collection is scheduled. Checkout will be sent three days before the first charge." };
   } catch (error) {
     return actionError(error);
   }

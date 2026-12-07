@@ -7,7 +7,11 @@ import {
 } from "@/components/admin/canonical-subscription/collection-program-controls";
 import { cardClass, displayDate } from "@/components/admin/canonical-subscription/format";
 import { startOfUtcDay } from "@/lib/billing/recurring-period";
-import { collectionCardLinkStartDate } from "@/lib/domain/canonical-collection-program";
+import {
+  collectionCardLinkStartDate,
+  collectionLastAutomaticSendDate,
+  collectionSendCutoffApplies,
+} from "@/lib/domain/canonical-collection-program";
 import type { SubscriptionDetail, SubscriptionPermissions } from "@/lib/admin/canonical-subscription-page-data";
 
 function openStripeLink(subscription: SubscriptionDetail) {
@@ -26,6 +30,10 @@ export async function SubscriptionCollectionTab({
   const firstCharge = subscription.nextBillingDate;
   const cardLinkDate = firstCharge ? collectionCardLinkStartDate(firstCharge) : null;
   const program = subscription.collectionProgram;
+  // Automatic pay-now links stop after the grace period; the list then shows Overdue.
+  const lastAutomaticSend = firstCharge && collectionSendCutoffApplies(firstCharge)
+    ? collectionLastAutomaticSendDate(firstCharge, subscription.gracePeriodDays)
+    : null;
   const linked = openStripeLink(subscription);
   const canSendCardOnFileNow = Boolean(
     firstCharge && startOfUtcDay(firstCharge).getTime() > startOfUtcDay(new Date()).getTime(),
@@ -50,7 +58,10 @@ export async function SubscriptionCollectionTab({
         ) : program?.status === "armed" ? (
           <div className="mt-3">
             <p className="text-sm text-zinc-600 dark:text-zinc-300">
-              Program armed. Card-on-file Checkout starts {displayDate(cardLinkDate)}. Pay-now Checkout is sent on {displayDate(firstCharge)} if the card is still missing. Checkout links expire after 24 hours, so a fresh link is sent each day in that window.
+              Collection is scheduled. Card-on-file Checkout starts {displayDate(cardLinkDate)}. Pay-now Checkout is sent on {displayDate(firstCharge)} if the card is still missing. Checkout links expire after 24 hours, so a fresh link is sent each day in that window.
+              {lastAutomaticSend
+                ? ` Automatic links stop after ${displayDate(lastAutomaticSend)} (${subscription.gracePeriodDays} grace days). After that the subscription shows as Overdue and you can send a link by hand.`
+                : ""}
             </p>
             {program.lastCheckoutUrl ? (
               <p className="mt-3 break-all text-sm">
@@ -65,7 +76,7 @@ export async function SubscriptionCollectionTab({
             <p className="mt-3 text-sm text-zinc-600 dark:text-zinc-300">
               Pay now charges today at this agreement&apos;s current term and starts card billing. Collect card, bill later saves a card now and charges on {displayDate(firstCharge)}. To renew at a different length, use Change term and pay by card.
               {subscription.collectionMethod === "stripe_autocharge"
-                ? ` You can also arm Collection so the customer is asked three days before ${displayDate(firstCharge)}.`
+                ? ` You can also schedule Collection so the customer is asked three days before ${displayDate(firstCharge)}.`
                 : " Pay now also switches this agreement off recurring invoices."}
             </p>
             {permissions.canManage && subscription.collectionMethod === "stripe_autocharge" && firstCharge && cardLinkDate ? (

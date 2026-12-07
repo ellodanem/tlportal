@@ -58,7 +58,10 @@ export default async function SubscriptionsPage({ searchParams }: Props) {
   if (!await canonicalSubscriptionUiStaffViewer()) redirect("/login");
 
   const parsed = parseWorkspaceSearchParams(await searchParams);
+  // One clock for filtering, sorting and the status shown on each row.
+  const now = new Date();
   const workspace = await getCanonicalSubscriptionWorkspace({
+    now,
     query: parsed.query,
     customerId: parsed.customerId,
     status: parsed.status,
@@ -70,7 +73,7 @@ export default async function SubscriptionsPage({ searchParams }: Props) {
   });
   const { metrics } = workspace;
 
-  const groups = workspace.groups.map((group) => customerGroupView(group, { money: formatMoney }));
+  const groups = workspace.groups.map((group) => customerGroupView(group, { money: formatMoney, now }));
   const cadenceValue = parsed.cadence == null ? "" : String(parsed.cadence);
   const filtered = Boolean(parsed.query) || Boolean(parsed.customerId) || parsed.status !== "all" || parsed.cadence != null;
 

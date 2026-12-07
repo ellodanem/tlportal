@@ -57,8 +57,11 @@ export async function listCanonicalSubscriptionAdminRows(): Promise<CanonicalSub
     include: {
       customer: { select: { company: true, firstName: true, lastName: true } },
       canonicalMigrationLedger: { select: { id: true } },
-      providerLinks: { select: { provider: true, endedAt: true, lastError: true } },
-      billingOperations: { select: { status: true, failureMessage: true } },
+      providerLinks: { select: { provider: true, endedAt: true, lastError: true, providerStatus: true } },
+      billingOperations: { select: { status: true, failureMessage: true, failureCode: true, type: true, createdAt: true } },
+      collectionProgram: {
+        select: { status: true, firstChargeDate: true, leadDays: true, lastCardLinkSentOn: true, lastPayNowSentOn: true },
+      },
       items: { select: { status: true, billingEffectiveUntil: true } },
     },
   });
@@ -113,6 +116,20 @@ export async function listCanonicalSubscriptionAdminRows(): Promise<CanonicalSub
       collectionHealth: summary.collectionHealth,
       attentionRequired: summary.attentionRequired || providerStatus === "attention",
       providerStatus,
+      collectionFacts: {
+        program: subscription.collectionProgram,
+        hasCardOnFile: subscription.providerLinks.some(
+          (link) => link.provider === "stripe" && link.endedAt == null,
+        ),
+        gracePeriodDays: subscription.gracePeriodDays,
+        stripeStatus: subscription.providerLinks.find(
+          (link) => link.provider === "stripe" && link.endedAt == null,
+        )?.providerStatus ?? null,
+        invoicePastGrace: summary.attentionRequired,
+        linksSent: subscription.billingOperations.filter(
+          (operation) => operation.type === "stripe_checkout_activation",
+        ).length,
+      },
     });
   }));
 }

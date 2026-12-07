@@ -26,6 +26,30 @@ export type CanonicalSubscriptionProviderStatus =
   | "linked_observation_unavailable"
   | "attention";
 
+/**
+ * Read-only facts the Subscriptions list needs to say where a subscription stands in
+ * collection: whether a Collection program is scheduled, what Stripe reports, and how
+ * long the customer has had to pay. Optional so rows built without it keep working.
+ */
+export type CanonicalSubscriptionCollectionFacts = {
+  program: {
+    status: "armed" | "completed" | "canceled";
+    firstChargeDate: Date;
+    leadDays: number;
+    lastCardLinkSentOn: Date | null;
+    lastPayNowSentOn: Date | null;
+  } | null;
+  /** An open Stripe link exists, so a card is on file. */
+  hasCardOnFile: boolean;
+  gracePeriodDays: number;
+  /** Stripe's subscription status from the open link (for example past_due or unpaid). */
+  stripeStatus: string | null;
+  /** An invoice is past its due date and the grace period. */
+  invoicePastGrace: boolean;
+  /** Checkout links created for this subscription, including expired ones. */
+  linksSent: number;
+};
+
 export type CanonicalSubscriptionAdminRow = {
   id: string;
   customerId: string;
@@ -47,6 +71,7 @@ export type CanonicalSubscriptionAdminRow = {
   providerStatus: CanonicalSubscriptionProviderStatus;
   /** A terminated arrangement is retained for audit/history, but is not current work. */
   historical: boolean;
+  collectionFacts?: CanonicalSubscriptionCollectionFacts;
 };
 
 export type CanonicalSubscriptionAdminRowInput = Omit<
@@ -265,6 +290,7 @@ export function buildCanonicalSubscriptionAdminRow(
     collectionHealth: input.collectionHealth,
     attentionRequired: input.attentionRequired,
     providerStatus: input.providerStatus ?? "not_applicable",
+    ...(input.collectionFacts ? { collectionFacts: input.collectionFacts } : {}),
     historical: input.controlMode === "legacy"
       ? input.lifecycleStatus === "canceled"
       : input.lifecycleStatus === "canceled" || input.lifecycleStatus === "ended",
@@ -291,18 +317,57 @@ export function retiredSubscriptionSiblingCount<T extends { isCurrent: boolean; 
   return siblings.filter((sibling) => !sibling.isCurrent && isRetiredSubscriptionLifecycle(sibling.lifecycleStatus)).length;
 }
 
+/**
+ * Checkout links that simply ran out (24 hours) or were canceled by staff are ordinary
+ * events, not provider problems. The daily Collection job replaces them.
+ */
+const ROUTINE_CHECKOUT_FAILURE_CODES = ["SESSION_EXPIRED", "STAFF_CANCELED"];
+
+export type CanonicalProviderOperationSummary = {
+  status: string;
+  failureMessage?: string | null;
+  failureCode?: string | null;
+  type?: string | null;
+  createdAt?: Date | null;
+};
+
+/**
+ * A failed or retry-required operation needs staff review unless it is a routine expired or
+ * canceled Checkout link, or a later operation of the same kind has since completed.
+ */
+export function providerOperationNeedsReview(
+  operation: CanonicalProviderOperationSummary,
+  all: CanonicalProviderOperationSummary[],
+): boolean {
+  if (!["failed", "retry_required"].includes(operation.status)) return false;
+  if (operation.status === "failed" && operation.failureCode && ROUTINE_CHECKOUT_FAILURE_CODES.includes(operation.failureCode)) {
+    return false;
+  }
+  const created = operation.createdAt?.getTime();
+  if (created != null) {
+    const superseded = all.some((other) =>
+      other !== operation
+      && other.status === "completed"
+      && (operation.type == null || other.type == null || other.type === operation.type)
+      && other.createdAt != null
+      && other.createdAt.getTime() > created);
+    if (superseded) return false;
+  }
+  return true;
+}
+
 export function deriveCanonicalProviderStatus(input: {
   controlMode: "legacy" | "shadow" | "canonical";
   collectionMethod: string | null;
   providerLinks: { provider: string; endedAt: Date | null; lastError?: string | null }[];
-  operationStatuses?: { status: string; failureMessage?: string | null }[];
+  operationStatuses?: CanonicalProviderOperationSummary[];
 }): CanonicalSubscriptionProviderStatus {
   if (input.controlMode === "legacy" || input.collectionMethod !== "stripe_autocharge") {
     return "not_applicable";
   }
+  const operations = input.operationStatuses ?? [];
   const hasAttention = input.providerLinks.some((link) => Boolean(link.lastError))
-    || input.operationStatuses?.some((operation) => ["failed", "retry_required"].includes(operation.status))
-    || false;
+    || operations.some((operation) => providerOperationNeedsReview(operation, operations));
   if (hasAttention) return "attention";
   const hasOpenStripeLink = input.providerLinks.some(
     (link) => link.provider === "stripe" && link.endedAt == null,

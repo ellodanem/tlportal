@@ -151,13 +151,15 @@ test("customer status is never Active while a subscription needs attention", () 
     sub({ id: "late", customerId: "m", customer: "Mixed Co", attentionRequired: true }),
   ];
   const view = customerGroupView(workspace(rows).groups[0], formatters);
-  assert.equal(view.status.label, "Needs attention");
+  // The customer shows its most urgent subscription status, never "Active".
+  assert.equal(view.status.label, "Overdue");
   assert.equal(view.status.tone, "alert");
+  assert.match(view.status.detail ?? "", /1 of 2 subscriptions need attention/);
   const byId = Object.fromEntries(view.subscriptions.map((row) => [row.id, row.status.label]));
-  assert.deepEqual(byId, { ok: "Active", late: "Collection alert" });
+  assert.deepEqual(byId, { ok: "Active", late: "Overdue" });
 
   const draft = sub({ customerId: "d", customer: "Draft Co", lifecycleStatus: "draft", controlMode: "canonical" });
-  assert.equal(customerGroupView(workspace([draft, sub({ customerId: "d", customer: "Draft Co" })]).groups[0], formatters).status.label, "Needs attention");
+  assert.equal(customerGroupView(workspace([draft, sub({ customerId: "d", customer: "Draft Co" })]).groups[0], formatters).status.label, "Setup required");
   assert.equal(customerGroupView(workspace([draft]).groups[0], formatters).status.label, "Setup required");
 });
 
@@ -184,7 +186,7 @@ test("summary counts subscription records, active subscriptions, existing MRR an
   assert.equal(metrics.operationalMrr, Number(expected.toFixed(2)));
   // collection alert + draft setup + shadow review; paused, ended, and plain active are not attention.
   assert.equal(metrics.needsAttentionCount, 3);
-  assert.equal(rows.filter(subscriptionNeedsAttention).length, 3);
+  assert.equal(rows.filter((row) => subscriptionNeedsAttention(row)).length, 3);
   // The summary is independent of any filter.
   assert.deepEqual(workspace(rows, { query: "plastic" }).metrics, metrics);
   // Two subscriptions for one customer still count as two.

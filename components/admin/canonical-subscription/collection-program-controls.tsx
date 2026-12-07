@@ -30,7 +30,7 @@ export function ArmCollectionProgramForm({
       {state.error ? <p role="alert" className="mt-3 text-sm text-red-700 dark:text-red-400">{state.error}</p> : null}
       {state.message ? <p role="status" className="mt-3 text-sm text-emerald-800 dark:text-emerald-300">{state.message}</p> : null}
       <button disabled={pending} className="mt-3 inline-flex min-h-11 items-center rounded-lg bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">
-        {pending ? "Arming…" : "Arm this program"}
+        {pending ? "Scheduling…" : "Schedule collection"}
       </button>
     </form>
   );
@@ -44,7 +44,7 @@ export function CancelCollectionProgramForm({ subscriptionId }: { subscriptionId
       {state.error ? <p role="alert" className="mb-3 text-sm text-red-700 dark:text-red-400">{state.error}</p> : null}
       {state.message ? <p role="status" className="mb-3 text-sm text-emerald-800 dark:text-emerald-300">{state.message}</p> : null}
       <button disabled={pending} className="inline-flex min-h-11 items-center rounded-lg border border-zinc-300 px-4 py-2.5 text-sm font-semibold hover:bg-zinc-50 disabled:opacity-50 dark:border-zinc-700 dark:hover:bg-zinc-800">
-        {pending ? "Canceling…" : "Cancel program"}
+        {pending ? "Canceling…" : "Cancel schedule"}
       </button>
     </form>
   );

@@ -6524,3 +6524,15 @@ Local, append-only log of **git commits** and **pushes** for Track Lucia / TL Po
 - Hook runs before upload; if the push fails, this entry still exists (edit or add a follow-up note).
 - Pushed `e4b4741..01b0eb5` to origin/main.
 
+
+### 2026-12-07 12:09 UTC — commit `01f5b91`
+
+- docs: keep a sample of the future work queue
+- Agent notes: Staff-only sample of a future work queue, saved at `docs/future-work-ticketing-preview.html`. It is not wired into the app. The page shows the queue, a ticket, a new request, the customer Work tab, and the device strip.
+
+
+### 2026-12-07 12:09 UTC — pre-push (`main` → origin) @ `01f5b91`
+
+- Hook runs before upload; if the push fails, this entry still exists (edit or add a follow-up note).
+- Pushed `01b0eb5..01f5b91` to origin/main.
+
