@@ -12,8 +12,9 @@ import {
 } from "@/app/admin/customers/portal-user-actions";
 import { CopyValueButton } from "@/components/admin/copy-value-button";
 import {
-  hasPortalMainContact,
-  portalUserDraftFromMainContact,
+  portalContactSources,
+  type PortalContactSource,
+  type PortalCopyContact,
   type PortalMainContact,
   type PortalUserContactDraft,
 } from "@/lib/admin/portal-main-contact";
@@ -34,6 +35,7 @@ const emptyContactDraft: PortalUserContactDraft = {
   name: "",
   email: "",
   phone: "",
+  role: "",
   traqcareUsername: "",
 };
 
@@ -138,7 +140,7 @@ function PortalUserFields({
         <input
           id={`${idPrefix}-role`}
           name="role"
-          defaultValue={defaults?.role ?? ""}
+          {...contactFieldProps(draft?.role, defaults?.role ?? "", (role) => onDraftChange?.({ role }))}
           className={`mt-1 ${inputClass}`}
           placeholder="e.g. owner, dispatcher"
         />
@@ -197,16 +199,88 @@ function PortalUserFields({
   );
 }
 
+function CopyContactDetails({
+  sources,
+  onCopy,
+}: {
+  sources: PortalContactSource[];
+  onCopy: (source: PortalContactSource) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  if (sources.length === 0) return null;
+
+  if (sources.length === 1) {
+    const only = sources[0]!;
+    return (
+      <button
+        type="button"
+        onClick={() => onCopy(only)}
+        className="rounded-md border border-zinc-300 bg-white px-3 py-1.5 text-sm font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
+      >
+        Copy contact details
+      </button>
+    );
+  }
+
+  return (
+    <div className="flex basis-full flex-col items-stretch gap-2 sm:basis-auto sm:items-end">
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-haspopup="listbox"
+        onClick={() => setOpen((current) => !current)}
+        className="self-end rounded-md border border-zinc-300 bg-white px-3 py-1.5 text-sm font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
+      >
+        Copy contact details
+      </button>
+      {open ? (
+        <ul
+          role="listbox"
+          aria-label="Contacts"
+          className="overflow-hidden rounded-md border border-zinc-200 bg-white shadow-sm sm:w-72 dark:border-zinc-700 dark:bg-zinc-900"
+        >
+          {sources.map((source) => (
+            <li key={source.id} role="option" aria-selected={false}>
+              <button
+                type="button"
+                onClick={() => {
+                  onCopy(source);
+                  setOpen(false);
+                }}
+                className="flex min-h-10 w-full flex-col items-start px-3 py-2 text-left hover:bg-zinc-50 dark:hover:bg-zinc-800"
+              >
+                <span className="flex flex-wrap items-center gap-2 text-sm font-medium text-zinc-900 dark:text-zinc-50">
+                  {source.label}
+                  {source.isMain ? (
+                    <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-[11px] font-medium text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">
+                      Main
+                    </span>
+                  ) : null}
+                </span>
+                {source.detail ? (
+                  <span className="text-xs text-zinc-500 dark:text-zinc-400">{source.detail}</span>
+                ) : null}
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </div>
+  );
+}
+
 function AddPortalUserForm({
   customerId,
   mainContact,
+  contacts,
 }: {
   customerId: string;
   mainContact?: PortalMainContact | null;
+  contacts?: PortalCopyContact[] | null;
 }) {
   const [state, action] = useActionState(createPortalUserAction, {} as PortalUserFormState);
   const [draft, setDraft] = useState<PortalUserContactDraft>(emptyContactDraft);
-  const canCopy = hasPortalMainContact(mainContact);
+  const sources = portalContactSources(mainContact, contacts);
 
   useEffect(() => {
     if (state.ok) setDraft(emptyContactDraft);
@@ -217,15 +291,7 @@ function AddPortalUserForm({
       <input type="hidden" name="customerId" value={customerId} />
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm font-medium text-zinc-900 dark:text-zinc-50">Add portal user</p>
-        {canCopy && mainContact ? (
-          <button
-            type="button"
-            onClick={() => setDraft(portalUserDraftFromMainContact(mainContact))}
-            className="rounded-md border border-zinc-300 bg-white px-3 py-1.5 text-sm font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
-          >
-            Copy main contact
-          </button>
-        ) : null}
+        <CopyContactDetails sources={sources} onCopy={(source) => setDraft(source.draft)} />
       </div>
       <PortalUserFields
         idPrefix={`add-${customerId}`}
@@ -509,13 +575,16 @@ export function CustomerPortalUsersPanel({
   users,
   showTopBorder = true,
   mainContact,
+  contacts,
 }: {
   customerId: string;
   users: PortalUserRow[];
   /** When false, omit the top border (e.g. standalone edit-page card). */
   showTopBorder?: boolean;
-  /** Customer profile name, email, and phone — used to prefill a new portal user. */
+  /** Customer profile name, email, and phone — offered as the main contact. */
   mainContact?: PortalMainContact | null;
+  /** Saved contacts that can also be copied into a portal user. */
+  contacts?: PortalCopyContact[] | null;
 }) {
   return (
     <div
@@ -543,6 +612,7 @@ export function CustomerPortalUsersPanel({
         key={users.map((u) => u.id).join(",")}
         customerId={customerId}
         mainContact={mainContact}
+        contacts={contacts}
       />
     </div>
   );

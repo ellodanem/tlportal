@@ -6488,3 +6488,15 @@ Local, append-only log of **git commits** and **pushes** for Track Lucia / TL Po
 - Hook runs before upload; if the push fails, this entry still exists (edit or add a follow-up note).
 - Pushed `8ca2dad..bbefbd1` to origin/main.
 
+
+### 2026-12-07 10:50 UTC — commit `f45515f`
+
+- feat(portal): let staff show a password while typing
+- Agent notes: The Traqcare password field on add and edit portal user forms has a Show button. It reveals the characters being typed and switches back to Hide without clearing the value.
+
+
+### 2026-12-07 10:50 UTC — pre-push (`main` → origin) @ `f45515f`
+
+- Hook runs before upload; if the push fails, this entry still exists (edit or add a follow-up note).
+- Pushed `bbefbd1..f45515f` to origin/main.
+

@@ -3,7 +3,9 @@ import test from "node:test";
 
 import {
   hasPortalMainContact,
+  portalContactSources,
   portalUserDraftFromMainContact,
+  traqcareUsernameFromFullName,
   traqcareUsernameFromPerson,
 } from "../lib/admin/portal-main-contact";
 
@@ -32,8 +34,54 @@ test("copy fills name, email, phone, and the generated username", () => {
       name: "Dane Elcock",
       email: "dane@example.com",
       phone: "17581234567",
+      role: "",
       traqcareUsername: "delcock",
     },
+  );
+});
+
+test("a full name uses the last word as the last name", () => {
+  assert.equal(traqcareUsernameFromFullName("Meltus Desir"), "mdesir");
+  assert.equal(traqcareUsernameFromFullName("Mary Ann O'Brien"), "mobrien");
+  assert.equal(traqcareUsernameFromFullName("Samiah"), "");
+});
+
+test("several contacts are offered, with the profile first", () => {
+  const sources = portalContactSources(
+    { firstName: "Samiah", lastName: "Mayers", email: "samiah@gmail.com", phone: "17585190338" },
+    [
+      { id: "c1", name: "Meltus Desir", email: "meltus@gmail.com", phone: "17587238668", role: "dispatcher" },
+      { id: "c2", name: "  ", email: null, phone: null, role: null },
+    ],
+  );
+  assert.deepEqual(
+    sources.map((source) => ({ id: source.id, label: source.label, isMain: source.isMain, draft: source.draft })),
+    [
+      {
+        id: "main",
+        label: "Samiah Mayers",
+        isMain: true,
+        draft: {
+          name: "Samiah Mayers",
+          email: "samiah@gmail.com",
+          phone: "17585190338",
+          role: "",
+          traqcareUsername: "smayers",
+        },
+      },
+      {
+        id: "c1",
+        label: "Meltus Desir",
+        isMain: false,
+        draft: {
+          name: "Meltus Desir",
+          email: "meltus@gmail.com",
+          phone: "17587238668",
+          role: "dispatcher",
+          traqcareUsername: "mdesir",
+        },
+      },
+    ],
   );
 });
 

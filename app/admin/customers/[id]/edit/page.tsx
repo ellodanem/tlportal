@@ -110,6 +110,7 @@ export default async function EditCustomerPage({ params, searchParams }: Props) 
               email: customer.email,
               phone: customer.phone,
             }}
+            contacts={customer.contacts}
             users={customer.portalUsers.map((u) => ({
               id: u.id,
               name: u.name,

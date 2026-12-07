@@ -98,6 +98,10 @@ export default async function CustomerDetailPage({ params, searchParams }: Props
       portalUsers: {
         orderBy: [{ name: "asc" }, { createdAt: "asc" }],
       },
+      contacts: {
+        orderBy: [{ name: "asc" }, { createdAt: "asc" }],
+        select: { id: true, name: true, email: true, phone: true, role: true },
+      },
       serviceAssignments: {
         orderBy: { startDate: "desc" },
         include: {
@@ -466,6 +470,7 @@ export default async function CustomerDetailPage({ params, searchParams }: Props
             email: customer.email,
             phone: customer.phone,
           }}
+          contacts={customer.contacts}
           users={customer.portalUsers.map((u) => ({
             id: u.id,
             name: u.name,

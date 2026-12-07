@@ -364,6 +364,7 @@ export function CustomerDetail({
               showTopBorder={false}
               users={customer.portalUsers}
               mainContact={customer.mainContact}
+              contacts={customer.contacts}
             />
           </section>
         ) : null}
