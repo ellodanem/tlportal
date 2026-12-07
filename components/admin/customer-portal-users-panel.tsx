@@ -55,6 +55,41 @@ function SubmitButton({ label, pendingLabel }: { label: string; pendingLabel: st
   );
 }
 
+function PasswordField({ idPrefix, hasStoredPassword }: { idPrefix: string; hasStoredPassword: boolean }) {
+  const [visible, setVisible] = useState(false);
+  return (
+    <div>
+      <label className={labelClass} htmlFor={`${idPrefix}-password`}>
+        Traqcare password
+      </label>
+      <div className="relative mt-1">
+        <input
+          id={`${idPrefix}-password`}
+          name="traqcarePassword"
+          type={visible ? "text" : "password"}
+          autoComplete="new-password"
+          className={`${inputClass} pr-16`}
+          placeholder={hasStoredPassword ? "Leave blank to keep current" : "Optional"}
+        />
+        <button
+          type="button"
+          onClick={() => setVisible((current) => !current)}
+          aria-pressed={visible}
+          className="absolute inset-y-1 right-1 min-h-8 rounded-md px-2 text-xs font-medium text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800 dark:hover:text-zinc-50"
+        >
+          {visible ? "Hide" : "Show"}
+        </button>
+      </div>
+      {hasStoredPassword ? (
+        <label className="mt-2 flex cursor-pointer items-start gap-2 text-xs text-zinc-600 dark:text-zinc-400">
+          <input type="checkbox" name="traqcarePasswordClear" value="1" className="mt-0.5 rounded border-zinc-300" />
+          <span>Remove stored password</span>
+        </label>
+      ) : null}
+    </div>
+  );
+}
+
 function contactFieldProps(
   value: string | undefined,
   fallback: string,
@@ -145,25 +180,7 @@ function PortalUserFields({
           className={`mt-1 ${inputClass}`}
         />
       </div>
-      <div>
-        <label className={labelClass} htmlFor={`${idPrefix}-password`}>
-          Traqcare password
-        </label>
-        <input
-          id={`${idPrefix}-password`}
-          name="traqcarePassword"
-          type="password"
-          autoComplete="new-password"
-          className={`mt-1 ${inputClass}`}
-          placeholder={hasStoredPassword ? "Leave blank to keep current" : "Optional"}
-        />
-        {hasStoredPassword ? (
-          <label className="mt-2 flex cursor-pointer items-start gap-2 text-xs text-zinc-600 dark:text-zinc-400">
-            <input type="checkbox" name="traqcarePasswordClear" value="1" className="mt-0.5 rounded border-zinc-300" />
-            <span>Remove stored password</span>
-          </label>
-        ) : null}
-      </div>
+      <PasswordField idPrefix={idPrefix} hasStoredPassword={hasStoredPassword} />
       <div className="sm:col-span-2">
         <label className={labelClass} htmlFor={`${idPrefix}-notes`}>
           Notes

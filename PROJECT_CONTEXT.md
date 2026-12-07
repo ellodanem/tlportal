@@ -6476,3 +6476,15 @@ Local, append-only log of **git commits** and **pushes** for Track Lucia / TL Po
 - Hook runs before upload; if the push fails, this entry still exists (edit or add a follow-up note).
 - Pushed `81e17c7..8ca2dad` to origin/main.
 
+
+### 2026-12-07 10:44 UTC — commit `bbefbd1`
+
+- feat(customers): prefill portal users and save registration contacts
+- Agent notes: The portal user form can copy the customer profile into name, email, and phone, and builds a Traqcare username from the first initial plus last name. Registration additional users are separate rows (name, email, WhatsApp number, optional role) and are created as customer contacts when the request is approved.
+
+
+### 2026-12-07 10:44 UTC — pre-push (`main` → origin) @ `bbefbd1`
+
+- Hook runs before upload; if the push fails, this entry still exists (edit or add a follow-up note).
+- Pushed `8ca2dad..bbefbd1` to origin/main.
+
