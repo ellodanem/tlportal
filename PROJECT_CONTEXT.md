@@ -6512,3 +6512,15 @@ Local, append-only log of **git commits** and **pushes** for Track Lucia / TL Po
 - Hook runs before upload; if the push fails, this entry still exists (edit or add a follow-up note).
 - Pushed `f45515f..e4b4741` to origin/main.
 
+
+### 2026-12-07 10:58 UTC — commit `01b0eb5`
+
+- fix(portal): keep long emails from covering the phone
+- Agent notes: A portal user's email now uses the full width of the card and wraps when it is long. The phone number is on the line below, so the two no longer overlap. Username and password stay side by side.
+
+
+### 2026-12-07 10:58 UTC — pre-push (`main` → origin) @ `01b0eb5`
+
+- Hook runs before upload; if the push fails, this entry still exists (edit or add a follow-up note).
+- Pushed `e4b4741..01b0eb5` to origin/main.
+
