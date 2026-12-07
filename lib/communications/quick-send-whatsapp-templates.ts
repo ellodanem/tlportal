@@ -18,11 +18,27 @@ export type QuickWhatsAppVariableField = {
   fromFirstName?: boolean;
 };
 
+export type QuickWhatsAppPreviewButton = {
+  title: string;
+  /** May still contain {{n}} placeholders. */
+  url: string | null;
+};
+
+export type QuickWhatsAppPreviewSource = "twilio" | "local" | "variables";
+
 export type QuickWhatsAppTemplateDef = {
   kind: QuickWhatsAppTemplateKind;
   name: string;
   description: string;
   fields: QuickWhatsAppVariableField[];
+  /**
+   * Approved body with {{n}} placeholders, filled in on the server.
+   * Null when the wording is only available as Twilio Content variables.
+   */
+  previewBody?: string | null;
+  previewButtons?: QuickWhatsAppPreviewButton[];
+  /** Where `previewBody` came from. `variables` means there is no body to render. */
+  previewSource?: QuickWhatsAppPreviewSource;
 };
 
 /** Approved WhatsApp templates staff can send one-off from Message templates. */

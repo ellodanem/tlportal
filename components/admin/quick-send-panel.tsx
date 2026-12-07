@@ -12,7 +12,10 @@ import {
 } from "@/app/admin/message-templates/actions";
 import { QuickCustomerPicker, type QuickSendCustomer } from "@/components/admin/quick-customer-picker";
 import {
-  getQuickWhatsAppTemplate,
+  PlainMessagePreview,
+  WhatsAppTemplatePreview,
+} from "@/components/admin/quick-send-message-preview";
+import {
   type QuickWhatsAppTemplateDef,
   type QuickWhatsAppTemplateKind,
 } from "@/lib/communications/quick-send-whatsapp-templates";
@@ -61,6 +64,8 @@ function EmailForm({
 }) {
   const [state, action] = useActionState(sendQuickEmailAction, initial);
   const [selected, setSelected] = useState<QuickSendCustomer | null>(null);
+  const [subject, setSubject] = useState("");
+  const [body, setBody] = useState("");
   const emailCustomers = useMemo(() => customers.filter((c) => c.email), [customers]);
 
   return (
@@ -81,6 +86,8 @@ function EmailForm({
         <input
           type="text"
           name="subject"
+          value={subject}
+          onChange={(e) => setSubject(e.target.value)}
           className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 shadow-sm focus:border-emerald-500 focus:outline-none dark:border-zinc-600 dark:bg-zinc-950 dark:text-zinc-100"
         />
       </div>
@@ -89,9 +96,18 @@ function EmailForm({
         <textarea
           name="body"
           rows={7}
+          value={body}
+          onChange={(e) => setBody(e.target.value)}
           className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm leading-relaxed text-zinc-900 shadow-sm focus:border-emerald-500 focus:outline-none dark:border-zinc-600 dark:bg-zinc-950 dark:text-zinc-100"
         />
       </div>
+      <PlainMessagePreview
+        to={selected?.email ?? null}
+        subject={subject}
+        body={body}
+        emptyLabel="The message is empty."
+        footnote="This is the email that will be sent."
+      />
       {!ready ? (
         <p className="text-sm text-amber-800 dark:text-amber-200">
           SMTP is not configured — set mail settings under Admin → Settings before sending.
@@ -121,24 +137,27 @@ function WhatsAppForm({
   const [selected, setSelected] = useState<QuickSendCustomer | null>(null);
   const [kind, setKind] = useState<QuickWhatsAppTemplateKind | "">(templates[0]?.kind ?? "");
   const [mode, setMode] = useState<"template" | "freeform">("template");
-  const template = kind ? getQuickWhatsAppTemplate(kind) : null;
+  const [freeformBody, setFreeformBody] = useState("");
+  const template = templates.find((item) => item.kind === kind) ?? null;
   const phoneCustomers = useMemo(() => customers.filter((c) => c.phone), [customers]);
   const sessionOpen = selected ? Boolean(sessionOpenByCustomerId[selected.id]) : false;
 
   const [vars, setVars] = useState<Record<string, string>>({});
+  const fieldSignature = template?.fields.map((field) => `${field.key}:${field.fromFirstName ? "1" : "0"}`).join("|") ?? "";
 
   useEffect(() => {
-    const def = getQuickWhatsAppTemplate(kind);
-    if (!def) {
+    if (!template) {
       setVars({});
       return;
     }
     const next: Record<string, string> = {};
-    for (const field of def.fields) {
+    for (const field of template.fields) {
       next[field.key] = field.fromFirstName && selected?.firstName ? selected.firstName : "";
     }
     setVars(next);
-  }, [kind, selected?.id, selected?.firstName]);
+    // `template` is read from this render; fieldSignature is its stable shape.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fieldSignature, selected?.id, selected?.firstName]);
 
   useEffect(() => {
     if (!sessionOpen && mode === "freeform") setMode("template");
@@ -199,9 +218,17 @@ function WhatsAppForm({
             <textarea
               name="body"
               rows={5}
+              value={freeformBody}
+              onChange={(e) => setFreeformBody(e.target.value)}
               className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm leading-relaxed dark:border-zinc-600 dark:bg-zinc-950"
             />
           </div>
+          <PlainMessagePreview
+            to={selected ? `${selected.name} · ${selected.phone}` : null}
+            body={freeformBody}
+            emptyLabel="The message is empty."
+            footnote="This is the WhatsApp message that will be sent."
+          />
           {!ready ? (
             <p className="text-sm text-amber-800 dark:text-amber-200">Twilio WhatsApp is not configured.</p>
           ) : null}
@@ -261,6 +288,17 @@ function WhatsAppForm({
             </>
           )}
 
+          {template ? (
+            <WhatsAppTemplatePreview
+              body={template.previewBody ?? null}
+              buttons={template.previewButtons ?? []}
+              source={template.previewSource ?? (template.previewBody ? "local" : "variables")}
+              vars={vars}
+              fields={template.fields}
+              to={selected ? `${selected.name} · ${selected.phone}` : null}
+            />
+          ) : null}
+
           {!ready ? (
             <p className="text-sm text-amber-800 dark:text-amber-200">Twilio WhatsApp is not configured.</p>
           ) : null}
@@ -290,6 +328,7 @@ function SmsForm({
 }) {
   const [state, action] = useActionState(sendQuickSmsAction, initial);
   const [selected, setSelected] = useState<QuickSendCustomer | null>(null);
+  const [body, setBody] = useState("");
   const phoneCustomers = useMemo(() => customers.filter((c) => c.phone), [customers]);
 
   return (
@@ -311,9 +350,17 @@ function SmsForm({
           name="body"
           rows={5}
           maxLength={1600}
+          value={body}
+          onChange={(e) => setBody(e.target.value)}
           className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm leading-relaxed text-zinc-900 shadow-sm focus:border-emerald-500 focus:outline-none dark:border-zinc-600 dark:bg-zinc-950 dark:text-zinc-100"
         />
       </div>
+      <PlainMessagePreview
+        to={selected ? `${selected.name} · ${selected.phone}` : null}
+        body={body}
+        emptyLabel="The message is empty."
+        footnote={`This is the SMS that will be sent${body.trim() ? ` (${body.trim().length} characters)` : ""}.`}
+      />
       {!ready ? (
         <p className="text-sm text-amber-800 dark:text-amber-200">
           Twilio SMS is not configured (need account SID, auth token, and SMS/WhatsApp from number).

@@ -6446,3 +6446,8 @@ Local, append-only log of **git commits** and **pushes** for Track Lucia / TL Po
 - Hook runs before upload; if the push fails, this entry still exists (edit or add a follow-up note).
 - Pushed `204f708..fd2dcb8` to origin/main.
 
+
+### 2026-12-07 10:16 UTC — commit `faeec0f`
+
+- feat(subscriptions): let staff rename a live service
+

@@ -14,6 +14,7 @@ import { getTwilioContentSid, isTwilioWhatsAppConfigured } from "@/lib/twilio/co
 import { QuickSendPanel } from "@/components/admin/quick-send-panel";
 import type { QuickSendCustomer } from "@/components/admin/quick-customer-picker";
 import { isWhatsAppSessionOpen } from "@/lib/communications/whatsapp-conversation-service";
+import { resolveQuickWhatsAppTemplatePreviews } from "@/lib/twilio/content-template-preview";
 
 const CHANNEL_LABEL: Record<MessageTemplateChannel, string> = {
   email: "Email",
@@ -104,7 +105,7 @@ function listAvailableWhatsAppTemplates(): QuickWhatsAppTemplateDef[] {
 }
 
 export default async function MessageTemplatesPage() {
-  const [catalog, customerRows, openSessions] = await Promise.all([
+  const [catalog, customerRows, openSessions, whatsappTemplates] = await Promise.all([
     buildMessageTemplateCatalog(),
     prisma.customer.findMany({
       where: {
@@ -118,6 +119,7 @@ export default async function MessageTemplatesPage() {
       where: { customerId: { not: null }, lastInboundAt: { not: null } },
       select: { customerId: true, lastInboundAt: true },
     }),
+    resolveQuickWhatsAppTemplatePreviews(listAvailableWhatsAppTemplates()),
   ]);
 
   const customers: QuickSendCustomer[] = customerRows.map((c) => ({
@@ -138,7 +140,6 @@ export default async function MessageTemplatesPage() {
   const smtpReady = catalog.some((e) => e.channel === "email" && e.config.ok);
   const whatsappReady = isTwilioWhatsAppConfigured();
   const smsReady = canSendTwilioAdminSms();
-  const whatsappTemplates = listAvailableWhatsAppTemplates();
 
   return (
     <div className="flex flex-col gap-8">

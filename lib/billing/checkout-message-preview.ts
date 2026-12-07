@@ -5,7 +5,7 @@ import {
   checkoutInitialEmailBody,
 } from "@/lib/stripe/checkout-messaging";
 
-const PAY_LINK_PLACEHOLDER = "https://… (Stripe Checkout link — created when you send)";
+export const PAY_LINK_PLACEHOLDER = "https://… (Stripe Checkout link — created when you send)";
 
 /**
  * Plain-text preview matching Twilio Content templates:
