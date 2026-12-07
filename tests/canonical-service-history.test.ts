@@ -182,6 +182,19 @@ test("a service with no records yields an empty history, not an error", () => {
   assert.deepEqual(rows, []);
 });
 
+test("a rename is its own history row and leaves pricing and assignment rows alone", () => {
+  const rows = buildServiceHistory({
+    item: item(),
+    today,
+    events: [event("n1", "subscription.service_renamed", "2026-11-01T12:00:00Z", { previousLabel: "Tracker", label: "Rental" })],
+  });
+  const renamed = rows.find((row) => row.event === "Service renamed");
+  assert.equal(renamed?.source, "audit");
+  assert.equal(renamed?.details, "Tracker → Rental");
+  assert.equal(rows.filter((row) => row.source === "pricing").length, 2);
+  assert.equal(rows[0].event, "Service renamed");
+});
+
 test("unrelated audit categories are ignored, so another feature's events never leak in", () => {
   const rows = buildServiceHistory({ item: item(), today, events: [event("x", "assignment.created", "2026-10-01T00:00:00Z", {})] });
   assert.ok(!rows.some((row) => row.source === "audit"));

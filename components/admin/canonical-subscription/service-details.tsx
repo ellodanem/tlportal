@@ -2,6 +2,7 @@ import Link from "next/link";
 
 import { cycleUnit, displayDate, displayRateEffectiveFrom, iso, money, serviceStatusLabel, servicePillClass } from "@/components/admin/canonical-subscription/format";
 import { ArrowLeftIcon, BoatIcon, CalendarIcon, CoinsIcon, PinIcon, SimIcon } from "@/components/admin/canonical-subscription/icons";
+import { RenameServiceButton } from "@/components/admin/canonical-subscription/rename-service-button";
 import { ServiceHistorySummary } from "@/components/admin/canonical-subscription/service-history";
 import { AdoptPredecessorHardwareButton, AssignTrackerButton, OtherServiceActions, ServiceQuickActions, ServiceStatusControl } from "@/components/admin/canonical-subscription/service-action-panels";
 import { ServiceTiming } from "@/components/admin/canonical-subscription/service-timing";
@@ -87,6 +88,7 @@ export function SubscriptionServiceDetails({
     ? `${money(scheduledRate.agreedAmountPerCycle.toString(), scheduledRate.currency)} / ${cycleUnit(scheduledRate.billingIntervalMonths)} from ${displayRateEffectiveFrom(scheduledRate.effectiveFrom)}`
     : null;
 
+  const canRename = permissions.canManage && !permissions.editable && !ended;
   const availability = resolveServiceActionAvailability({
     canManage: permissions.canManage,
     itemStatus: item.status,
@@ -108,6 +110,7 @@ export function SubscriptionServiceDetails({
           <div className="flex flex-wrap items-center gap-2">
             <h2 id="service-heading" tabIndex={-1} className="min-w-0 break-words text-xl font-semibold tracking-tight outline-none">{label}</h2>
             <span className={servicePillClass(item, status.tone)}>{status.label}</span>
+            {canRename ? <RenameServiceButton subscriptionId={subscription.id} itemId={item.id} currentLabel={item.label ?? ""} /> : null}
           </div>
           <p className="mt-0.5 text-sm text-zinc-500">
             {started ? `Started ${displayDate(started)} · ` : ""}{subscriptionLabel}

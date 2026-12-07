@@ -6434,3 +6434,15 @@ Local, append-only log of **git commits** and **pushes** for Track Lucia / TL Po
 - Hook runs before upload; if the push fails, this entry still exists (edit or add a follow-up note).
 - Pushed `2895bc6..204f708` to origin/main.
 
+
+### 2026-12-03 11:15 UTC — commit `fd2dcb8`
+
+- fix(tests): activate tracker fixtures before the subscription renewal
+- Agent notes: PostgreSQL foundation validation failed because the tracker-assignment tests activated a service on 2026-12-02 while the shared monthly fixture's next renewal is 2026-11-01. Draft creation threw STALE_RENEWAL_DATE before a tracker was assigned. Those fixtures now use 2026-10-15, which is on or before that renewal and after the existing install date of 2026-10-01.
+
+
+### 2026-12-03 11:16 UTC — pre-push (`main` → origin) @ `fd2dcb8`
+
+- Hook runs before upload; if the push fails, this entry still exists (edit or add a follow-up note).
+- Pushed `204f708..fd2dcb8` to origin/main.
+

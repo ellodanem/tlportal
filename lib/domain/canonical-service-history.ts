@@ -79,6 +79,7 @@ export const SERVICE_HISTORY_AUDIT_CATEGORIES = [
   "subscription.service_resumed",
   "subscription.vehicle_sold_tracker_removed",
   "subscription.asset_lost",
+  "subscription.service_renamed",
 ] as const;
 
 const DAY_MS = 86_400_000;
@@ -246,6 +247,12 @@ export function buildServiceHistory({ item, events = [], simLabels = {}, today =
             disposition ? `Tracker ${disposition}` : null,
           ].filter(Boolean).join(" · "),
         });
+        break;
+      }
+      case "subscription.service_renamed": {
+        const from = str(payload.previousLabel) ?? "Untitled";
+        const to = str(payload.label) ?? "Untitled";
+        add({ id: `event-${event.id}`, date: event.occurredAt, source: "audit", event: "Service renamed", details: `${from} → ${to}` });
         break;
       }
       case "subscription.asset_lost": {

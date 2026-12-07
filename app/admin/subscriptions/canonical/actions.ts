@@ -33,6 +33,7 @@ import {
   adoptPredecessorHardware,
   retireEmptiedCanonicalSubscriptions,
   transitionCanonicalSubscriptionLifecycle,
+  renameCanonicalSubscriptionItem,
   updateDraftSubscriptionCollectionMethod,
   updateDraftSubscriptionItemCommercialDetails,
 } from "@/lib/services/canonical-subscription-application-service";
@@ -1480,6 +1481,47 @@ export async function transitionCanonicalSubscriptionLifecycleAction(
     revalidatePath(`/admin/subscriptions/canonical/${subscriptionId}`);
     revalidatePath("/admin/subscriptions/canonical");
     return { message: `Subscription lifecycle updated to ${target.replaceAll("_", " ")}. No invoice, payment, provider, or notification operation was started.` };
+  } catch (error) {
+    return actionError(error);
+  }
+}
+
+/** Changes the staff-facing service name. Issued invoices keep the name they were issued with. */
+export async function renameCanonicalServiceAction(
+  _previous: CanonicalSubscriptionFormState,
+  formData: FormData,
+): Promise<CanonicalSubscriptionFormState> {
+  const subscriptionId = text(formData, "subscriptionId");
+  try {
+    const subscriptionItemId = text(formData, "subscriptionItemId");
+    const { session, subscription } = await requireManageableCanonicalItem(subscriptionId, subscriptionItemId);
+    const result = await renameCanonicalSubscriptionItem({
+      subscriptionId,
+      subscriptionItemId,
+      label: text(formData, "label"),
+    });
+    if (result.changed) {
+      await recordOperationalEvent({
+        category: "subscription.service_renamed",
+        summary: `Service renamed from "${result.previousLabel || "untitled"}" to "${result.label}".`,
+        customerId: subscription.customerId,
+        actorUserId: session.sub,
+        payload: {
+          subscriptionId,
+          subscriptionItemId,
+          previousLabel: result.previousLabel,
+          label: result.label,
+        },
+      });
+    }
+    revalidatePath(`/admin/subscriptions/canonical/${subscriptionId}`);
+    revalidatePath("/admin/subscriptions/canonical/[subscriptionId]", "layout");
+    revalidatePath(`/admin/customers/${subscription.customerId}/subscriptions`);
+    return {
+      message: result.changed
+        ? `Renamed to ${result.label}. Invoices already issued keep their original name.`
+        : "That is already the service name.",
+    };
   } catch (error) {
     return actionError(error);
   }

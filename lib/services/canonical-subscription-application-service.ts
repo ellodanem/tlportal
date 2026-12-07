@@ -31,6 +31,8 @@ import {
 } from "@/lib/domain/canonical-subscription-application";
 import { UNSCHEDULED_RATE_EFFECTIVE_FROM } from "@/lib/domain/canonical-unscheduled-dates";
 import { openAssignmentJoinBlocker } from "@/lib/domain/canonical-hardware-reclaim";
+import { collapseServiceLabel, normalizeServiceLabel } from "@/lib/domain/canonical-service-label";
+import { isServiceBillingEnded } from "@/lib/domain/canonical-service-lifecycle";
 import type { TermRetargetPlan } from "@/lib/domain/canonical-term-retarget";
 import { syncCanonicalScheduleLines } from "@/lib/services/canonical-schedule-line-sync-service";
 import { computeProration, isFirstPeriodTooLong, type SubscriptionProrationMethod } from "@/lib/domain/subscription-proration";
@@ -888,6 +890,49 @@ export async function updateDraftSubscriptionItemCommercialDetails(input: {
       });
     }
   }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+}
+
+/**
+ * Renames a live canonical service. Issued invoice lines keep `serviceLabelSnapshot`;
+ * only the item label changes, so later invoices pick up the new name.
+ */
+export async function renameCanonicalSubscriptionItem(input: {
+  subscriptionId: string;
+  subscriptionItemId: string;
+  label: string;
+}): Promise<{ customerId: string; previousLabel: string; label: string; changed: boolean }> {
+  const label = normalizeServiceLabel(input.label);
+  return prisma.$transaction(async (tx) => {
+    const item = await tx.subscriptionItem.findUnique({
+      where: { id: input.subscriptionItemId },
+      select: {
+        id: true,
+        label: true,
+        status: true,
+        billingEffectiveUntil: true,
+        customerSubscriptionId: true,
+        customerSubscription: { select: { customerId: true, controlMode: true } },
+      },
+    });
+    if (!item || item.customerSubscriptionId !== input.subscriptionId) {
+      validation("ITEM_NOT_FOUND", "That service is not on this subscription.");
+    }
+    if (item.customerSubscription.controlMode !== "canonical") {
+      validation("SUBSCRIPTION_READ_ONLY", "Only a canonical subscription service can be renamed here.");
+    }
+    if (isServiceBillingEnded(item)) {
+      validation("SERVICE_ENDED", "An ended service keeps its name so the audit record stays as it was.");
+    }
+    const previousLabel = collapseServiceLabel(item.label);
+    if (previousLabel === label) {
+      return { customerId: item.customerSubscription.customerId, previousLabel, label, changed: false };
+    }
+    await tx.subscriptionItem.update({
+      where: { id: item.id },
+      data: { label },
+    });
+    return { customerId: item.customerSubscription.customerId, previousLabel, label, changed: true };
+  });
 }
 
 /** Transaction-aware core so other workflows (e.g. asset loss) can end an item atomically. */

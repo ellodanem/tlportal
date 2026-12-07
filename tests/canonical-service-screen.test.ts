@@ -86,6 +86,30 @@ test("service details shows the specified fields and the three primary actions, 
   assert.doesNotMatch(details, /<form[\s>]/);
 });
 
+test("a live service is renamed from the heading, and a draft still uses the draft form", async () => {
+  const [details, button, actions, service] = await Promise.all([
+    read(DETAILS),
+    read("components/admin/canonical-subscription/rename-service-button.tsx"),
+    read(ACTIONS),
+    read("lib/services/canonical-subscription-application-service.ts"),
+  ]);
+  assert.match(details, /const canRename = permissions\.canManage && !permissions\.editable && !ended/);
+  assert.match(details, /<RenameServiceButton/);
+  assert.doesNotMatch(details, /<form[\s>]/);
+  assert.match(button, /title="Rename service"/);
+  assert.match(button, /maxLength=\{120\}/);
+  assert.match(button, /renameCanonicalServiceAction/);
+  const body = functionBody(actions, "renameCanonicalServiceAction");
+  assert.match(body, /requireManageableCanonicalItem/);
+  assert.match(body, /renameCanonicalSubscriptionItem/);
+  assert.match(body, /subscription\.service_renamed/);
+  const rename = service.slice(service.indexOf("export async function renameCanonicalSubscriptionItem("));
+  const next = rename.indexOf("\nexport async function ");
+  const implementation = next === -1 ? rename : rename.slice(0, next);
+  assert.match(implementation, /data: \{ label \}/);
+  assert.doesNotMatch(implementation, /invoiceSnapshot/);
+});
+
 test("other service actions are labelled rows that open focused dialogs, in neutral styling", async () => {
   const panels = await read(PANELS);
   for (const title of ["Transfer to another subscription", "Transfer to another customer", "Vehicle sold / remove tracker", "Asset lost / unrecoverable"]) assert.match(panels, new RegExp(title.replace("/", "\\/")));
