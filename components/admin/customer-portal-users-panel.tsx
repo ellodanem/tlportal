@@ -467,28 +467,28 @@ function PortalUserCard({ customerId, user }: { customerId: string; user: Portal
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0 space-y-2">
           <div>
-            <p className="truncate text-sm font-medium text-zinc-900 dark:text-zinc-50">{title}</p>
+            <p className="break-words text-sm font-medium text-zinc-900 dark:text-zinc-50">{title}</p>
             {user.role?.trim() ? (
               <p className="text-xs text-zinc-500 dark:text-zinc-400">{user.role.trim()}</p>
             ) : null}
           </div>
-          <dl className="grid gap-2 text-sm sm:grid-cols-2">
-            <div>
+          <dl className="grid grid-cols-2 gap-x-3 gap-y-2 text-sm">
+            <div className="col-span-2 min-w-0">
               <dt className="text-[11px] font-medium uppercase tracking-wide text-zinc-500">Email</dt>
-              <dd className="mt-0.5 text-zinc-800 dark:text-zinc-200">{user.email?.trim() || "—"}</dd>
+              <dd className="mt-0.5 break-all text-zinc-800 dark:text-zinc-200">{user.email?.trim() || "—"}</dd>
             </div>
-            <div>
+            <div className="col-span-2 min-w-0">
               <dt className="text-[11px] font-medium uppercase tracking-wide text-zinc-500">Phone</dt>
-              <dd className="mt-0.5 text-zinc-800 dark:text-zinc-200">{user.phone?.trim() || "—"}</dd>
+              <dd className="mt-0.5 break-words text-zinc-800 dark:text-zinc-200">{user.phone?.trim() || "—"}</dd>
             </div>
-            <div>
+            <div className="min-w-0">
               <dt className="text-[11px] font-medium uppercase tracking-wide text-zinc-500">Username</dt>
               <dd className="mt-0.5 flex items-center gap-1 text-zinc-800 dark:text-zinc-200">
                 <span className="min-w-0 truncate">{username || "—"}</span>
                 {username ? <CopyValueButton value={username} kind="username" /> : null}
               </dd>
             </div>
-            <div>
+            <div className="min-w-0">
               <dt className="text-[11px] font-medium uppercase tracking-wide text-zinc-500">Password</dt>
               <dd className="mt-0.5 flex min-w-0 items-center gap-1 text-zinc-800 dark:text-zinc-200">
                 {user.hasPassword ? (

@@ -6500,3 +6500,15 @@ Local, append-only log of **git commits** and **pushes** for Track Lucia / TL Po
 - Hook runs before upload; if the push fails, this entry still exists (edit or add a follow-up note).
 - Pushed `bbefbd1..f45515f` to origin/main.
 
+
+### 2026-12-07 10:52 UTC — commit `e4b4741`
+
+- feat(portal): copy a chosen contact into a new portal user
+- Agent notes: Copy contact details fills a new portal user from the customer profile or a saved contact. One person copies immediately. Several people open a list, with the profile marked Main. The username is still the first initial plus last name.
+
+
+### 2026-12-07 10:52 UTC — pre-push (`main` → origin) @ `e4b4741`
+
+- Hook runs before upload; if the push fails, this entry still exists (edit or add a follow-up note).
+- Pushed `f45515f..e4b4741` to origin/main.
+
