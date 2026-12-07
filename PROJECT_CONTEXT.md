@@ -6450,4 +6450,17 @@ Local, append-only log of **git commits** and **pushes** for Track Lucia / TL Po
 ### 2026-12-07 10:16 UTC — commit `faeec0f`
 
 - feat(subscriptions): let staff rename a live service
+- Agent notes: Staff can rename a live canonical service. Invoices already issued keep the name they were issued with; later invoices use the new name. An ended service stays as it was.
+
+
+### 2026-12-07 10:16 UTC — commit `81e17c7`
+
+- feat(messages): preview quick-send copy before it goes out
+- Agent notes: Quick send shows the composed email, SMS, or WhatsApp message before it is sent. Payment-link and payment-declined previews use the approved wording, and a live Twilio Content template when that API responds. A pay link that is not a full https URL is flagged.
+
+
+### 2026-12-07 10:16 UTC — pre-push (`main` → origin) @ `81e17c7`
+
+- Hook runs before upload; if the push fails, this entry still exists (edit or add a follow-up note).
+- Pushed `fd2dcb8..81e17c7` to origin/main.
 

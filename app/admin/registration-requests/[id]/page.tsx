@@ -4,23 +4,16 @@ import { notFound } from "next/navigation";
 import { RegistrationReviewForms } from "@/components/admin/registration-review-forms";
 import { customerDisplayName } from "@/lib/admin/customer-list";
 import { prisma } from "@/lib/db";
+import { formatPortalDateTime } from "@/lib/portal/timezone-options";
+import { getPortalTimezone } from "@/lib/portal/timezone-settings";
 import { formatSubscriptionChoiceLabel } from "@/lib/subscription-options/display";
 
 type Props = { params: Promise<{ id: string }> };
 
-function formatWhen(d: Date | null) {
-  if (!d) return "—";
-  return d.toLocaleString(undefined, {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-}
-
 export default async function RegistrationRequestDetailPage({ params }: Props) {
   const { id } = await params;
+  const timeZone = await getPortalTimezone();
+  const formatWhen = (d: Date | null) => (d ? formatPortalDateTime(d, timeZone) : "—");
   const r = await prisma.registrationRequest.findUnique({
     where: { id },
     include: {

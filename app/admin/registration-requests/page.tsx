@@ -3,24 +3,21 @@ import Link from "next/link";
 import { CopyRegisterLinkButton } from "@/components/admin/copy-register-link-button";
 import { customerDisplayName } from "@/lib/admin/customer-list";
 import { prisma } from "@/lib/db";
-
-function formatWhen(d: Date) {
-  return d.toLocaleString(undefined, {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-}
+import { formatPortalDateTime } from "@/lib/portal/timezone-options";
+import { getPortalTimezone } from "@/lib/portal/timezone-settings";
 
 export default async function RegistrationRequestsPage() {
-  const rows = await prisma.registrationRequest.findMany({
-    orderBy: { submittedAt: "desc" },
-    include: {
-      matchesCustomer: { select: { id: true, company: true, firstName: true, lastName: true, email: true } },
-    },
-  });
+  const [rows, timeZone] = await Promise.all([
+    prisma.registrationRequest.findMany({
+      orderBy: { submittedAt: "desc" },
+      include: {
+        matchesCustomer: { select: { id: true, company: true, firstName: true, lastName: true, email: true } },
+      },
+    }),
+    getPortalTimezone(),
+  ]);
+
+  const formatWhen = (d: Date) => formatPortalDateTime(d, timeZone);
 
   return (
     <div className="flex flex-col gap-6">

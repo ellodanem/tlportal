@@ -43,3 +43,16 @@ export function isValidPortalTimezone(tz: string): boolean {
 export function portalTimezoneLabel(tz: string): string {
   return PORTAL_TIMEZONE_OPTIONS.find((o) => o.value === tz)?.label ?? tz;
 }
+
+/** Date and time in the portal business zone. Server `toLocaleString` otherwise uses UTC. */
+export function formatPortalDateTime(d: Date, timeZone: string): string {
+  return d.toLocaleString("en-US", {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZone,
+    timeZoneName: "short",
+  });
+}
