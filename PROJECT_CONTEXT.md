@@ -6536,3 +6536,18 @@ Local, append-only log of **git commits** and **pushes** for Track Lucia / TL Po
 - Hook runs before upload; if the push fails, this entry still exists (edit or add a follow-up note).
 - Pushed `01b0eb5..01f5b91` to origin/main.
 
+
+### 2026-12-07 23:32 UTC — commit `ab15c35`
+
+- feat(subscriptions): clearer collection statuses and a stop for automatic pay-now links
+
+
+### 2026-12-07 23:32 UTC — pre-push (`main` → origin) @ `ab15c35`
+
+- Hook runs before upload; if the push fails, this entry still exists (edit or add a follow-up note).
+
+
+- Agent notes (ab15c35): Subscriptions list now shows specific collection statuses (Ready to schedule, Scheduled, Awaiting card, Awaiting payment, Payment retrying, Payment failed, Overdue, Provider issue); "Armed" renamed to "Scheduled" in all staff-facing text. New filters: Waiting on customer, Scheduled.
+- Agent notes (ab15c35): Expired or staff-canceled Checkout links (SESSION_EXPIRED, STAFF_CANCELED), and failures superseded by a later completed operation, no longer count as a provider alert.
+- Agent notes (ab15c35): Automatic pay-now links now stop the day after first charge date + subscription grace days. Safeguard: only programs with a first charge date on or after 2026-12-08 (COLLECTION_SEND_CUTOFF_EFFECTIVE_FROM); earlier programs keep daily sends. Grace 0 still sends on the first charge date. No schema change, no cron change.
+- Agent notes (ab15c35): Pushed `01f5b91..ab15c35` to origin/main. Assumes Stripe past_due = retrying and unpaid/canceled = retries finished; verify against Stripe retry settings. Not changed: customer detail pages still use their own attention wording.

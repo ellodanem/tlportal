@@ -293,6 +293,37 @@ test("sorting orders customer groups and stays coherent with pagination", () => 
   assert.deepEqual(workspace(rows, { sort: "customer", pageSize: 1, page: 2 }).groups.map((group) => group.customerId), ["b"]);
 });
 
+test("the default order shows every non-active customer first, then the soonest next bill date", () => {
+  const rows = [
+    sub({ customerId: "active-later", customer: "Zed Active", nextBillingDate: new Date("2027-06-01T00:00:00.000Z") }),
+    sub({ customerId: "active-soon", customer: "Ann Active", nextBillingDate: new Date("2026-12-07T00:00:00.000Z") }),
+    sub({ customerId: "active-tie", customer: "Bea Active", nextBillingDate: new Date("2026-12-07T00:00:00.000Z") }),
+    sub({ customerId: "multi", customer: "Multi Active", nextBillingDate: new Date("2027-02-13T00:00:00.000Z") }),
+    sub({ customerId: "multi", customer: "Multi Active", name: "Monthly", nextBillingDate: new Date("2026-12-09T00:00:00.000Z") }),
+    sub({ customerId: "draft-later", customer: "Samiah", lifecycleStatus: "draft", nextBillingDate: new Date("2027-01-07T00:00:00.000Z") }),
+    sub({ customerId: "draft-sooner", customer: "Anselem", lifecycleStatus: "draft", nextBillingDate: new Date("2026-12-19T00:00:00.000Z") }),
+    sub({ customerId: "tie-b", customer: "Bravo Draft", lifecycleStatus: "draft", nextBillingDate: new Date("2027-01-07T00:00:00.000Z") }),
+    sub({ customerId: "pending", customer: "Rentals", lifecycleStatus: "pending_activation", nextBillingDate: new Date("2026-12-14T00:00:00.000Z") }),
+    sub({ customerId: "paused", customer: "Paused Co", lifecycleStatus: "paused", nextBillingDate: new Date("2026-12-01T00:00:00.000Z") }),
+    sub({ customerId: "nodate", customer: "No Date Draft", lifecycleStatus: "draft", nextBillingDate: null }),
+    sub({ customerId: "mixed", customer: "Mixed Co", nextBillingDate: new Date("2027-03-01T00:00:00.000Z") }),
+    sub({ customerId: "mixed", customer: "Mixed Co", name: "Draft plan", lifecycleStatus: "draft", nextBillingDate: new Date("2026-12-20T00:00:00.000Z") }),
+  ];
+  assert.deepEqual(workspace(rows).groups.map((group) => group.customerId), [
+    "paused",
+    "pending",
+    "draft-sooner",
+    "mixed",
+    "tie-b",
+    "draft-later",
+    "nodate",
+    "active-soon",
+    "active-tie",
+    "multi",
+    "active-later",
+  ]);
+});
+
 test("ended subscriptions are omitted from the live customer group and collapse to a single row", () => {
   const rows = [
     sub({ id: "now", customerId: "h", customer: "History Co", name: "DCAT Annual Subscription", billingIntervalMonths: 12, itemCount: 2 }),
@@ -325,7 +356,7 @@ test("two current subscriptions still group together when ended husks exist", ()
 });
 
 test("search params normalise safely and keep older view bookmarks working", () => {
-  assert.deepEqual(parseWorkspaceSearchParams({}), { query: "", customerId: "", status: "all", cadence: null, sort: "customer", direction: "asc", page: 1 });
+  assert.deepEqual(parseWorkspaceSearchParams({}), { query: "", customerId: "", status: "all", cadence: null, sort: null, direction: "asc", page: 1 });
   assert.equal(parseWorkspaceSearchParams({ status: "paused" }).status, "paused");
   assert.equal(parseWorkspaceSearchParams({ view: "alerts" }).status, "attention");
   assert.equal(parseWorkspaceSearchParams({ view: "setup" }).status, "attention");
@@ -333,7 +364,8 @@ test("search params normalise safely and keep older view bookmarks working", () 
   assert.equal(parseWorkspaceSearchParams({ cadence: "12" }).cadence, 12);
   assert.equal(parseWorkspaceSearchParams({ cadence: "none" }).cadence, "none");
   assert.equal(parseWorkspaceSearchParams({ cadence: "abc" }).cadence, null);
-  assert.equal(parseWorkspaceSearchParams({ sort: "nope", dir: "desc", page: "-4" }).sort, "customer");
+  assert.equal(parseWorkspaceSearchParams({ sort: "nope", dir: "desc", page: "-4" }).sort, null);
+  assert.equal(parseWorkspaceSearchParams({ sort: "renewal", dir: "desc" }).sort, "renewal");
   assert.equal(parseWorkspaceSearchParams({ page: "-4" }).page, 1);
 });
 

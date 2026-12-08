@@ -66,7 +66,7 @@ export default async function SubscriptionsPage({ searchParams }: Props) {
     customerId: parsed.customerId,
     status: parsed.status,
     cadence: parsed.cadence,
-    sort: parsed.sort,
+    sort: parsed.sort ?? undefined,
     direction: parsed.direction,
     page: parsed.page,
     pageSize: WORKSPACE_DEFAULT_PAGE_SIZE,
@@ -79,13 +79,15 @@ export default async function SubscriptionsPage({ searchParams }: Props) {
 
   const filterParams = { q: parsed.query, customer: parsed.customerId, status: parsed.status === "all" ? null : parsed.status, cadence: cadenceValue };
   const sortParams = (key: WorkspaceSortKey, direction: WorkspaceSortDirection) =>
-    key === "customer" && direction === "asc" ? {} : { sort: key, dir: direction === "desc" ? "desc" : null };
+    ({ sort: key, dir: direction === "desc" ? "desc" : null });
   const sortLinks = Object.fromEntries((["customer", "services", "recurring", "renewal", "status"] as const).map((key) => {
     const active = parsed.sort === key;
     const next = active ? (parsed.direction === "asc" ? "desc" : "asc") : DEFAULT_DIRECTION[key];
     return [key, { href: href({ ...filterParams, ...sortParams(key, next) }), direction: active ? parsed.direction : null }];
   })) as Record<WorkspaceSortKey, { href: string; direction: WorkspaceSortDirection | null }>;
-  const pageParams = { ...filterParams, ...sortParams(parsed.sort, parsed.direction) };
+  const pageParams = parsed.sort
+    ? { ...filterParams, ...sortParams(parsed.sort, parsed.direction) }
+    : filterParams;
 
   const from = groups.length ? (workspace.page - 1) * workspace.pageSize + 1 : 0;
   const mrrValue = metrics.operationalMrr == null

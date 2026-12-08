@@ -68,7 +68,10 @@ export function parseWorkspaceSearchParams(raw: {
   sort?: string;
   dir?: string;
   page?: string;
-}): Required<Pick<WorkspaceQuery, "query" | "customerId" | "status" | "cadence" | "sort" | "direction" | "page">> {
+}): Required<Pick<WorkspaceQuery, "query" | "customerId" | "status" | "cadence" | "direction" | "page">> & {
+  /** Null when the URL has no column sort. The list then uses the billing-queue default. */
+  sort: WorkspaceSortKey | null;
+} {
   // Earlier bookmarks used `view=`; keep them landing somewhere sensible.
   const legacyView: Record<string, WorkspaceStatusFilter> = {
     current: "all", active: "active", setup: "attention", review: "attention",
@@ -83,7 +86,7 @@ export function parseWorkspaceSearchParams(raw: {
     : Number.isInteger(cadenceNumber) && cadenceNumber > 0 ? cadenceNumber : null;
   const sort = (WORKSPACE_SORT_KEYS as readonly string[]).includes(raw.sort ?? "")
     ? raw.sort as WorkspaceSortKey
-    : "customer";
+    : null;
   const direction: WorkspaceSortDirection = raw.dir === "desc" ? "desc" : "asc";
   return {
     query: raw.q?.trim() ?? "",
@@ -501,6 +504,38 @@ function groupSortValue(group: WorkspaceGroup, key: WorkspaceSortKey, now: Date)
   }
 }
 
+function earliestNextBillingDate(group: WorkspaceGroup): number | null {
+  const dates = currentRows(group)
+    .map((row) => row.nextBillingDate?.getTime())
+    .filter((value): value is number => value != null);
+  return dates.length ? Math.min(...dates) : null;
+}
+
+/** Active only when every current subscription is Active. One problem keeps the customer in the top band. */
+function groupIsActive(group: WorkspaceGroup, now: Date): boolean {
+  const rows = currentRows(group);
+  return rows.length > 0 && rows.every((row) => subscriptionStatusView(row, now).group === "ok");
+}
+
+/**
+ * Default order when no column is chosen: every customer who is not Active,
+ * soonest next bill date first, then Active customers the same way. A missing
+ * date stays at the end of its band. The same date breaks by customer name.
+ */
+export function sortGroupsByBillingQueue(groups: WorkspaceGroup[], now: Date = new Date()): WorkspaceGroup[] {
+  return [...groups].sort((left, right) => {
+    const leftActive = groupIsActive(left, now);
+    const rightActive = groupIsActive(right, now);
+    if (leftActive !== rightActive) return leftActive ? 1 : -1;
+    const leftDate = earliestNextBillingDate(left);
+    const rightDate = earliestNextBillingDate(right);
+    if (leftDate == null && rightDate != null) return 1;
+    if (leftDate != null && rightDate == null) return -1;
+    if (leftDate != null && rightDate != null && leftDate !== rightDate) return leftDate - rightDate;
+    return compareText(left.customer, right.customer) || left.customerId.localeCompare(right.customerId);
+  });
+}
+
 export function sortWorkspaceGroups(
   groups: WorkspaceGroup[],
   key: WorkspaceSortKey,
@@ -574,7 +609,9 @@ export function buildSubscriptionWorkspace(
   const groups = [...byCustomer.values()];
   for (const group of groups) group.rows.sort(compareWithinGroup);
 
-  const sorted = sortWorkspaceGroups(groups, query.sort ?? "customer", query.direction ?? "asc", now);
+  const sorted = query.sort
+    ? sortWorkspaceGroups(groups, query.sort, query.direction ?? "asc", now)
+    : sortGroupsByBillingQueue(groups, now);
   const pageSize = Math.min(Math.max(query.pageSize ?? WORKSPACE_DEFAULT_PAGE_SIZE, 1), 100);
   const pageCount = Math.max(1, Math.ceil(sorted.length / pageSize));
   const page = Math.min(Math.max(query.page ?? 1, 1), pageCount);

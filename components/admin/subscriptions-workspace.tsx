@@ -17,7 +17,7 @@ type Option = { value: string; label: string };
 
 export type SubscriptionsWorkspaceProps = {
   groups: CustomerGroupView[];
-  filters: { query: string; customerId: string; customerName: string | null; status: string; cadence: string; sort: WorkspaceSortKey; dir: WorkspaceSortDirection };
+  filters: { query: string; customerId: string; customerName: string | null; status: string; cadence: string; sort: WorkspaceSortKey | null; dir: WorkspaceSortDirection };
   statusOptions: Option[];
   cadenceOptions: Option[];
   filtered: boolean;
@@ -461,8 +461,8 @@ export function SubscriptionsWorkspace(props: SubscriptionsWorkspaceProps) {
     if (filters.customerId) params.set("customer", filters.customerId);
     if (status && status !== "all") params.set("status", status);
     if (cadence) params.set("cadence", cadence);
-    if (filters.sort !== "customer") params.set("sort", filters.sort);
-    if (filters.dir === "desc") params.set("dir", "desc");
+    if (filters.sort) params.set("sort", filters.sort);
+    if (filters.sort && filters.dir === "desc") params.set("dir", "desc");
     const search = params.toString();
     startTransition(() => router.replace(search ? `${pathname}?${search}` : pathname, { scroll: false }));
   }
