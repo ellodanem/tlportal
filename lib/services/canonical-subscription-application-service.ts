@@ -1001,10 +1001,10 @@ export async function scheduleSubscriptionItemEnd(input: {
     (tx) => scheduleSubscriptionItemEndInTransaction(tx, input),
     { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
   );
-  if (result.mode === "close_keeping_invoices") {
+  if (result.mode !== "end_billing_period" && result.mode !== "cancel_unbilled") {
     validation("INVALID_ITEM_DATES", "This service already has invoices, so the end date must be after it started billing.");
   }
-  return result;
+  return { mode: result.mode };
 }
 
 function isPostgresConstraintError(error: unknown): boolean {

@@ -6593,3 +6593,17 @@ Local, append-only log of **git commits** and **pushes** for Track Lucia / TL Po
 
 - Agent notes (20d2311): Review no longer refuses when a kept or removed service already has an invoice and the new agreement starts on or before billing started. Those services are closed and the invoice stays on the old agreement. Review counts a tracker already on a kept service, and card billing says to send Checkout from Collection.
 
+
+### 2026-12-09 21:47 UTC — commit `8e01f05`
+
+- docs: record the recreate invoice close fix
+
+- Agent notes (8e01f05): Log entry only, for `20d2311`.
+
+
+### 2026-12-09 21:47 UTC — pre-push (`main` → origin) @ `8e01f05`
+
+- Hook runs before upload; if the push fails, this entry still exists (edit or add a follow-up note).
+
+- Agent notes (8e01f05): Pushed `3f9178c..8e01f05` to origin/main.
+
