@@ -6586,3 +6586,10 @@ Local, append-only log of **git commits** and **pushes** for Track Lucia / TL Po
 
 - Agent notes (3f9178c): Pushed `3104639..3f9178c` to origin/main.
 
+
+### 2026-12-09 21:46 UTC — commit `20d2311`
+
+- fix(subscriptions): recreate an agreement that already has an invoice
+
+- Agent notes (20d2311): Review no longer refuses when a kept or removed service already has an invoice and the new agreement starts on or before billing started. Those services are closed and the invoice stays on the old agreement. Review counts a tracker already on a kept service, and card billing says to send Checkout from Collection.
+
