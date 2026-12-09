@@ -6551,3 +6551,17 @@ Local, append-only log of **git commits** and **pushes** for Track Lucia / TL Po
 - Agent notes (ab15c35): Expired or staff-canceled Checkout links (SESSION_EXPIRED, STAFF_CANCELED), and failures superseded by a later completed operation, no longer count as a provider alert.
 - Agent notes (ab15c35): Automatic pay-now links now stop the day after first charge date + subscription grace days. Safeguard: only programs with a first charge date on or after 2026-12-08 (COLLECTION_SEND_CUTOFF_EFFECTIVE_FROM); earlier programs keep daily sends. Grace 0 still sends on the first charge date. No schema change, no cron change.
 - Agent notes (ab15c35): Pushed `01f5b91..ab15c35` to origin/main. Assumes Stripe past_due = retrying and unpaid/canceled = retries finished; verify against Stripe retry settings. Not changed: customer detail pages still use their own attention wording.
+
+### 2026-12-08 00:05 UTC — commit `3104639`
+
+- feat(subscriptions): open the list on problems, then the next bill date
+
+- Agent notes (3104639): The subscriptions list now opens with every customer who is not Active, soonest next bill date first, then Active customers the same way. Same date breaks by customer name. A customer with one non-Active subscription stays in the top band. Ended records stay on Ended / history. Column headers still sort by that column; a blank URL is this default, and Customer A–Z is `?sort=customer`.
+
+
+### 2026-12-08 00:06 UTC — pre-push (`main` → origin) @ `3104639`
+
+- Hook runs before upload; if the push fails, this entry still exists (edit or add a follow-up note).
+
+- Agent notes (3104639): Pushed `ab15c35..3104639` to origin/main.
+

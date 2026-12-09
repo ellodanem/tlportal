@@ -7,6 +7,7 @@ import {
   type CanonicalSubscriptionFormState,
 } from "@/app/admin/subscriptions/canonical/actions";
 import { DevicePicker, type DevicePickerDevice } from "@/components/admin/device-picker";
+import type { RecreatePrefill } from "@/lib/domain/canonical-subscription-recreate";
 import {
   addMonthsClamped,
   cadenceLabel,
@@ -32,6 +33,9 @@ type ServiceRow = {
   adjustment: AdjustmentChoice;
   adjustmentAmount: string;
   adjustmentReason: string;
+  /** Set when this row is copied from the agreement being recreated. */
+  sourceItemId: string;
+  deviceLabel: string;
 };
 export type OnboardingInstalledDevice = {
   id: string;
@@ -63,7 +67,20 @@ function displayDate(value: string) {
 }
 
 function emptyService(key: number, amount: string): ServiceRow {
-  return { key, label: "", labelTouched: false, amount, classification: "standard", deviceId: "", assignmentId: "", adjustment: "daily_proration", adjustmentAmount: "", adjustmentReason: "" };
+  return {
+    key,
+    label: "",
+    labelTouched: false,
+    amount,
+    classification: "standard",
+    deviceId: "",
+    assignmentId: "",
+    adjustment: "daily_proration",
+    adjustmentAmount: "",
+    adjustmentReason: "",
+    sourceItemId: "",
+    deviceLabel: "",
+  };
 }
 
 export function CanonicalCustomerOnboardingForm({
@@ -76,6 +93,8 @@ export function CanonicalCustomerOnboardingForm({
   installedDevices = {},
   initialAssignmentIds = [],
   creationKey,
+  recreate = null,
+  submitAction = createCanonicalOnboardingAction,
 }: {
   customers: { id: string; label: string; email: string | null }[];
   devices: DevicePickerDevice[];
@@ -88,36 +107,56 @@ export function CanonicalCustomerOnboardingForm({
   /** Legacy assignments to start with one service each (used by "Activate" deep links). */
   initialAssignmentIds?: string[];
   creationKey: string;
+  /** When set, the wizard copies this agreement and closes it on confirm. */
+  recreate?: RecreatePrefill | null;
+  submitAction?: (
+    previous: CanonicalSubscriptionFormState,
+    formData: FormData,
+  ) => Promise<CanonicalSubscriptionFormState>;
 }) {
-  const [state, action, pending] = useActionState(createCanonicalOnboardingAction, initialState);
+  const [state, action, pending] = useActionState(submitAction, initialState);
   const [step, setStep] = useState(0);
   const [stepError, setStepError] = useState<string | null>(null);
 
-  const [customerMode, setCustomerMode] = useState<"existing" | "new">(defaultCustomerId ? "existing" : "new");
-  const [customerId, setCustomerId] = useState(defaultCustomerId ?? "");
+  const [customerMode, setCustomerMode] = useState<"existing" | "new">(recreate || defaultCustomerId ? "existing" : "new");
+  const [customerId, setCustomerId] = useState(recreate?.customerId ?? defaultCustomerId ?? "");
   const [newCompany, setNewCompany] = useState("");
   const [newFirst, setNewFirst] = useState("");
   const [newLast, setNewLast] = useState("");
 
   const cadenceOptions = plans.length ? plans.map((plan) => plan.durationMonths) : FALLBACK_CADENCES;
-  const [interval, setIntervalMonths] = useState(cadenceOptions.includes(12) ? 12 : cadenceOptions[0] ?? 12);
+  const [interval, setIntervalMonths] = useState(
+    recreate?.billingIntervalMonths ?? (cadenceOptions.includes(12) ? 12 : cadenceOptions[0] ?? 12),
+  );
   const planPrice = (months: number) => plans.find((plan) => plan.durationMonths === months)?.priceXcd ?? "";
-  const [subscriptionName, setSubscriptionName] = useState("");
-  const [reference, setReference] = useState("");
+  const [subscriptionName, setSubscriptionName] = useState(recreate?.name ?? "");
+  const [reference, setReference] = useState(recreate?.reference ?? "");
   const [services, setServices] = useState<ServiceRow[]>(() => {
+    if (recreate?.services.length) {
+      return recreate.services.map((service, index) => ({
+        ...emptyService(index + 1, service.amount),
+        label: service.label,
+        labelTouched: true,
+        amount: service.amount,
+        classification: service.classification,
+        adjustment: "none",
+        sourceItemId: service.sourceItemId,
+        deviceLabel: service.deviceLabel ?? "",
+      }));
+    }
     const seeded = (defaultCustomerId ? installedDevices[defaultCustomerId] ?? [] : [])
       .filter((device) => initialAssignmentIds.includes(device.id));
     if (!seeded.length) return [emptyService(1, planPrice(interval))];
     return seeded.map((device, index) => ({ ...emptyService(index + 1, planPrice(interval)), label: device.label, assignmentId: device.id }));
   });
-  const [nextKey, setNextKey] = useState(() => Math.max(2, initialAssignmentIds.length + 1));
+  const [nextKey, setNextKey] = useState(() => Math.max(2, (recreate?.services.length ?? initialAssignmentIds.length) + 1));
 
   const [startDate, setStartDate] = useState(today);
   const [startDateLater, setStartDateLater] = useState(false);
   const [alignment, setAlignment] = useState<"new_cycle" | "align_to_renewal">("new_cycle");
   const [alignedRenewal, setAlignedRenewal] = useState("");
-  const [collection, setCollection] = useState("manual_invoice");
-  const [graceDays, setGraceDays] = useState("7");
+  const [collection, setCollection] = useState(recreate?.collectionMethod ?? "manual_invoice");
+  const [graceDays, setGraceDays] = useState(String(recreate?.gracePeriodDays ?? 7));
 
   useEffect(() => {
     if (state.next) window.location.assign(state.next);
@@ -275,6 +314,8 @@ export function CanonicalCustomerOnboardingForm({
       className="mx-auto flex w-full max-w-4xl flex-col gap-5"
     >
       <input type="hidden" name="creationKey" value={creationKey} />
+      {recreate ? <input type="hidden" name="recreateSourceId" value={recreate.sourceSubscriptionId} /> : null}
+      {recreate ? <input type="hidden" name="customerId" value={customerId} /> : null}
       <input type="hidden" name="customerMode" value={customerMode} />
       <input type="hidden" name="billingIntervalMonths" value={interval} />
       <input type="hidden" name="currency" value="XCD" />
@@ -293,8 +334,15 @@ export function CanonicalCustomerOnboardingForm({
       </ol>
 
       <section hidden={step !== 0} className={cardClass}>
-        <h2 className="text-lg font-semibold">Who is this subscription for?</h2>
-        <p className="mt-1 text-sm text-zinc-500">Choose an existing customer to add another subscription to them, or create a new one. A duplicate email is blocked.</p>
+        <h2 className="text-lg font-semibold">{recreate ? "Customer" : "Who is this subscription for?"}</h2>
+        {recreate ? (
+          <p className="mt-3 text-sm text-zinc-700 dark:text-zinc-200">
+            <span className="font-semibold">{customerName || "This customer"}</span> stays on the new agreement.
+          </p>
+        ) : (
+          <p className="mt-1 text-sm text-zinc-500">Choose an existing customer to add another subscription to them, or create a new one. A duplicate email is blocked.</p>
+        )}
+        <div hidden={Boolean(recreate)}>
         <div className="mt-4 flex flex-wrap gap-4 text-sm">
           <label className="flex min-h-11 items-center gap-2"><input type="radio" checked={customerMode === "existing"} onChange={() => setCustomerMode("existing")} /> Existing customer</label>
           <label className="flex min-h-11 items-center gap-2"><input type="radio" checked={customerMode === "new"} onChange={() => setCustomerMode("new")} /> New customer</label>
@@ -332,6 +380,7 @@ export function CanonicalCustomerOnboardingForm({
             </div>
           </details>
         </div>
+        </div>
       </section>
 
       <section hidden={step !== 1} className={cardClass}>
@@ -354,27 +403,31 @@ export function CanonicalCustomerOnboardingForm({
       <section hidden={step !== 2} className={cardClass}>
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div><h2 className="text-lg font-semibold">Customize services</h2><p className="mt-1 text-sm text-zinc-500">One service per vehicle or tracked asset, each with its own agreed price per {unit}.</p></div>
-          <button type="button" onClick={() => { setServices((current) => [...current, emptyService(nextKey, current.at(-1)?.amount || planPrice(interval))]); setNextKey((value) => value + 1); }} className="min-h-11 rounded-lg border border-emerald-300 px-4 py-2 text-sm font-semibold text-emerald-800 dark:border-emerald-800 dark:text-emerald-300">Add another service</button>
+          <button type="button" onClick={() => { setServices((current) => [...current, { ...emptyService(nextKey, current.at(-1)?.amount || planPrice(interval)), ...(recreate ? { adjustment: "none" as const } : {}) }]); setNextKey((value) => value + 1); }} className="min-h-11 rounded-lg border border-emerald-300 px-4 py-2 text-sm font-semibold text-emerald-800 dark:border-emerald-800 dark:text-emerald-300">Add another service</button>
         </div>
 
-        <label className="mt-4 flex min-h-11 cursor-pointer items-start gap-3 rounded-lg border border-emerald-300 bg-emerald-50/70 p-3 text-sm dark:border-emerald-800 dark:bg-emerald-950/20">
-          <input
-            type="checkbox"
-            checked={startDateLater}
-            onChange={(event) => {
-              setStartDateLater(event.target.checked);
-              if (event.target.checked) {
-                setAlignment("new_cycle");
-                setAlignedRenewal("");
-              }
-            }}
-            className="mt-1 size-4"
-          />
-          <span>
-            <span className="block font-medium">Set start date after install</span>
-            <span className="mt-0.5 block text-xs font-normal text-zinc-500">Assign devices and save this draft now. Billing will not start until you set the date after a successful install.</span>
-          </span>
-        </label>
+        {recreate ? (
+          <p className="mt-4 text-sm text-zinc-600 dark:text-zinc-300">These services are already installed. The start date begins the new agreement. Partial-period charges stay off unless you turn one on below.</p>
+        ) : (
+          <label className="mt-4 flex min-h-11 cursor-pointer items-start gap-3 rounded-lg border border-emerald-300 bg-emerald-50/70 p-3 text-sm dark:border-emerald-800 dark:bg-emerald-950/20">
+            <input
+              type="checkbox"
+              checked={startDateLater}
+              onChange={(event) => {
+                setStartDateLater(event.target.checked);
+                if (event.target.checked) {
+                  setAlignment("new_cycle");
+                  setAlignedRenewal("");
+                }
+              }}
+              className="mt-1 size-4"
+            />
+            <span>
+              <span className="block font-medium">Set start date after install</span>
+              <span className="mt-0.5 block text-xs font-normal text-zinc-500">Assign devices and save this draft now. Billing will not start until you set the date after a successful install.</span>
+            </span>
+          </label>
+        )}
         {startDateLater ? (
           <p className="mt-3 rounded-lg border border-sky-200 bg-sky-50 p-3 text-sm text-sky-950 dark:border-sky-900 dark:bg-sky-950/30 dark:text-sky-100">Start date is not scheduled. You can assign hardware on the next step, then set the billable date from the subscription once the device is installed.</p>
         ) : (
@@ -440,13 +493,19 @@ export function CanonicalCustomerOnboardingForm({
 
       <section hidden={step !== 3} className={cardClass}>
         <h2 className="text-lg font-semibold">Assign hardware</h2>
-        <p className="mt-1 text-sm text-zinc-500">{startDateLater ? "Optional. Assign devices now; the billable start date stays unset until you record a successful install. A selected device brings its SIM. You can also assign hardware later." : "Optional. A selected device brings its SIM. Trackers already installed for this customer — including ones left on an ended agreement — can be reused. You can assign hardware later."}</p>
+        <p className="mt-1 text-sm text-zinc-500">{recreate ? "Trackers already on a copied service move with that service. A service you add here can take a device from stock." : startDateLater ? "Optional. Assign devices now; the billable start date stays unset until you record a successful install. A selected device brings its SIM. You can also assign hardware later." : "Optional. A selected device brings its SIM. Trackers already installed for this customer — including ones left on an ended agreement — can be reused. You can assign hardware later."}</p>
         <div className="mt-4 space-y-4">
           {services.map((service, index) => (
             <div key={service.key} className="text-sm font-medium">
               <p className="mb-2">{service.label.trim() || `Service ${index + 1}`}</p>
-              <input type="hidden" name="serviceAssignmentId" value={adoptedId(service)} />
-              {customerInstalled.length ? (
+              <input type="hidden" name="serviceSourceItemId" value={service.sourceItemId} />
+              {service.sourceItemId ? (
+                <p className="rounded-lg border border-blue-200 bg-blue-50/60 p-3 text-sm font-normal text-blue-950 dark:border-blue-900/60 dark:bg-blue-950/20 dark:text-blue-100">
+                  {service.deviceLabel ? `${service.deviceLabel} moves onto this service.` : "No tracker is on this service. You can assign one after the new agreement is saved."}
+                </p>
+              ) : null}
+              <input type="hidden" name="serviceAssignmentId" value={service.sourceItemId ? "" : adoptedId(service)} />
+              {!service.sourceItemId && customerInstalled.length ? (
                 <label className="mb-3 block rounded-lg border border-blue-200 bg-blue-50/60 p-3 dark:border-blue-900/60 dark:bg-blue-950/20">
                   <span className="block font-medium">Use a device this customer already has installed</span>
                   <span className="block text-xs font-normal text-zinc-500">Including trackers from an ended agreement. The same installation moves onto this service.</span>
@@ -459,6 +518,9 @@ export function CanonicalCustomerOnboardingForm({
                   </select>
                 </label>
               ) : null}
+              {service.sourceItemId ? (
+                <input type="hidden" name="serviceDeviceId" value="" />
+              ) : (
               <DevicePicker
                 name="serviceDeviceId"
                 devices={hardwareDevices}
@@ -467,6 +529,7 @@ export function CanonicalCustomerOnboardingForm({
                 disabledIds={selectedDeviceIds}
                 allowClear
               />
+              )}
             </div>
           ))}
         </div>
@@ -481,7 +544,7 @@ export function CanonicalCustomerOnboardingForm({
           </label>
           <label className={`flex min-h-11 cursor-pointer items-start gap-3 rounded-lg border p-4 ${collection === "stripe_autocharge" ? "border-emerald-600 bg-emerald-50/60 dark:bg-emerald-950/20" : "border-zinc-200 dark:border-zinc-700"}`}>
             <input type="radio" name="collectionMethod" value="stripe_autocharge" checked={collection === "stripe_autocharge"} onChange={() => setCollection("stripe_autocharge")} className="mt-1" />
-            <span><span className="block font-semibold">Card billing (Stripe)</span><span className="block text-sm text-zinc-500">Saved locally here. After you create the draft, open Billing to send a Checkout link — the card is stored now and the first charge is the renewal date.</span></span>
+            <span><span className="block font-semibold">Card billing (Stripe)</span><span className="block text-sm text-zinc-500">{recreate ? "Nothing is charged here. After you confirm, open Collection and send pay-now Checkout. The customer enters a card again." : "Saved locally here. After you create the draft, open Billing to send a Checkout link — the card is stored now and the first charge is the renewal date."}</span></span>
           </label>
         </div>
         <label className="mt-4 block max-w-xs text-sm font-medium">Grace days before an unpaid invoice needs attention<input name="gracePeriodDays" type="number" min="0" value={graceDays} onChange={(event) => setGraceDays(event.target.value)} className={inputClass} /></label>
@@ -505,7 +568,16 @@ export function CanonicalCustomerOnboardingForm({
             </li>
           ))}
         </ul>
-        <p className="mt-4 text-sm text-emerald-950 dark:text-emerald-100">Creating saves a <strong>draft</strong>: the customer if new, the subscription, service prices, hardware links and any agreed partial-period amounts. It does not activate billing, create an invoice, contact Stripe, or notify anyone. Activation is a separate, explicit step on the next screen. Submitting twice cannot create it twice.</p>
+        {recreate?.openInvoices.length ? (
+          <p className="mt-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-950 dark:bg-amber-950/30 dark:text-amber-100">
+            Open invoice {recreate.openInvoices.map((invoice) => invoice.number ?? "an invoice").join(", ")} stays on the old agreement.
+          </p>
+        ) : null}
+        <p className="mt-4 text-sm text-emerald-950 dark:text-emerald-100">
+          {recreate
+            ? "Confirming closes the old agreement and saves this one as a draft. Trackers on the services above move with them. A service you removed is ended. Nothing is charged and no Checkout link is sent. Open Collection on the new agreement to send the payment link. Submitting twice cannot create it twice."
+            : "Creating saves a draft: the customer if new, the subscription, service prices, hardware links and any agreed partial-period amounts. It does not activate billing, create an invoice, contact Stripe, or notify anyone. Activation is a separate, explicit step on the next screen. Submitting twice cannot create it twice."}
+        </p>
       </section>
 
       {stepError ? <p role="alert" className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-800 dark:bg-red-950/40 dark:text-red-200">{stepError}</p> : null}
@@ -517,7 +589,7 @@ export function CanonicalCustomerOnboardingForm({
         {step < steps.length - 1 ? (
           <button key="continue" type="submit" className="min-h-11 rounded-lg bg-emerald-700 px-5 py-2.5 text-sm font-semibold text-white">Continue</button>
         ) : (
-          <button key="create" type="submit" disabled={pending || Boolean(state.next)} className="min-h-11 rounded-lg bg-emerald-700 px-5 py-2.5 text-sm font-semibold text-white disabled:opacity-50">{pending ? "Creating draft…" : "Create draft"}</button>
+          <button key="create" type="submit" disabled={pending || Boolean(state.next)} className="min-h-11 rounded-lg bg-emerald-700 px-5 py-2.5 text-sm font-semibold text-white disabled:opacity-50">{pending ? (recreate ? "Recreating…" : "Creating draft…") : (recreate ? "Recreate subscription" : "Create draft")}</button>
         )}
       </div>
     </form>

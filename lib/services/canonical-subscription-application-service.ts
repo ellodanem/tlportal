@@ -33,6 +33,7 @@ import { UNSCHEDULED_RATE_EFFECTIVE_FROM } from "@/lib/domain/canonical-unschedu
 import { openAssignmentJoinBlocker } from "@/lib/domain/canonical-hardware-reclaim";
 import { collapseServiceLabel, normalizeServiceLabel } from "@/lib/domain/canonical-service-label";
 import { isServiceBillingEnded } from "@/lib/domain/canonical-service-lifecycle";
+import { partitionRecreateServices, recreateStripeBlocker } from "@/lib/domain/canonical-subscription-recreate";
 import type { TermRetargetPlan } from "@/lib/domain/canonical-term-retarget";
 import { syncCanonicalScheduleLines } from "@/lib/services/canonical-schedule-line-sync-service";
 import { computeProration, isFirstPeriodTooLong, type SubscriptionProrationMethod } from "@/lib/domain/subscription-proration";
@@ -1522,6 +1523,284 @@ export async function retargetCanonicalSubscriptionTerm(input: {
       voidedInvoiceIds,
     };
   }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+}
+
+export type RecreateCanonicalSubscriptionInput = {
+  sourceSubscriptionId: string;
+  /** Stripe statuses just read for each open provider link. Empty when Stripe has no subscription. */
+  stripeStatuses: string[];
+  name: string;
+  reference?: string | null;
+  billingIntervalMonths: number;
+  collectionMethod: SubscriptionCollectionMethod;
+  currency: string;
+  gracePeriodDays?: number | null;
+  commercialStartDate: string;
+  billingAnchorDate: string;
+  nextBillingDate: string;
+  renewalAlignment: "new_cycle" | "align_to_renewal";
+  creationKey: string;
+  authorizedById?: string | null;
+  services: {
+    sourceItemId: string | null;
+    label: string;
+    agreedAmountPerCycle: string;
+    rateClassification: SubscriptionRateClassification;
+    deviceId?: string | null;
+    serviceAssignmentId?: string | null;
+    initialAdjustment?: {
+      method: SubscriptionProrationMethod;
+      manualAmount?: string | null;
+      reason?: string | null;
+    } | null;
+  }[];
+};
+
+/**
+ * Copies an agreement into a new draft, moves the trackers it kept, ends the services
+ * that were removed, and retires the source. Does not charge the customer or call Stripe.
+ * Caller must pass Stripe statuses read immediately beforehand.
+ */
+export async function recreateCanonicalSubscription(
+  input: RecreateCanonicalSubscriptionInput,
+): Promise<{ customerId: string; subscriptionId: string; reused: boolean }> {
+  const blocker = recreateStripeBlocker(input.stripeStatuses);
+  if (blocker) validation("STRIPE_STILL_COLLECTING", blocker);
+  const name = cleanRequiredText(input.name, "name");
+  const billingIntervalMonths = canonicalBillingInterval(input.billingIntervalMonths);
+  const currency = normalizeCurrency(input.currency);
+  const gracePeriodDays = canonicalGracePeriodDays(input.gracePeriodDays);
+  const dates = assertSubscriptionDates({
+    commercialStartDate: input.commercialStartDate,
+    billingAnchorDate: input.billingAnchorDate,
+    nextBillingDate: input.nextBillingDate,
+  });
+  const creationKey = cleanRequiredText(input.creationKey, "creationKey");
+  if (!input.services.length) validation("SUBSCRIPTION_HAS_NO_ITEMS", "Keep at least one tracking service.");
+  const aligned = input.renewalAlignment === "align_to_renewal";
+  if (aligned && dates.nextBillingDate <= dates.commercialStartDate) {
+    validation("ALIGNED_RENEWAL_NOT_AFTER_START", "The aligned renewal date must be after the service start date.");
+  }
+
+  const existing = await prisma.customerSubscription.findUnique({
+    where: { creationKey },
+    select: { id: true, customerId: true },
+  });
+  if (existing) return { customerId: existing.customerId, subscriptionId: existing.id, reused: true };
+
+  const run = (): Promise<{ customerId: string; subscriptionId: string; reused: boolean }> => prisma.$transaction(async (tx) => {
+    const again = await tx.customerSubscription.findUnique({
+      where: { creationKey },
+      select: { id: true, customerId: true },
+    });
+    if (again) return { customerId: again.customerId, subscriptionId: again.id, reused: true };
+
+    await tx.$queryRaw`SELECT "id" FROM "CustomerSubscription" WHERE "id" = ${input.sourceSubscriptionId} FOR UPDATE`;
+    const source = await tx.customerSubscription.findUnique({
+      where: { id: input.sourceSubscriptionId },
+      select: {
+        id: true,
+        customerId: true,
+        controlMode: true,
+        lifecycleStatus: true,
+        currency: true,
+      },
+    });
+    if (!source) validation("SUBSCRIPTION_NOT_FOUND", "Subscription not found.");
+    if (source.controlMode !== "canonical") {
+      validation("SUBSCRIPTION_NOT_EDITABLE", "Only a canonical subscription can be recreated.");
+    }
+    if (!source.lifecycleStatus || ["ended"].includes(source.lifecycleStatus)) {
+      validation("NOT_ELIGIBLE", "This agreement is already closed.");
+    }
+    if (source.currency && source.currency !== currency) {
+      validation("CURRENCY_MISMATCH", "Keep this agreement's currency.");
+    }
+
+    const liveItems = await tx.subscriptionItem.findMany({
+      where: { customerSubscriptionId: source.id, status: { notIn: ["ended", "canceled"] } },
+      select: { id: true },
+      orderBy: { id: "asc" },
+    });
+    const keptIds = input.services.map((service) => service.sourceItemId).filter((id): id is string => Boolean(id));
+    const partition = partitionRecreateServices(liveItems.map((item) => item.id), keptIds);
+    const cycleTotal = input.services.reduce(
+      (sum, service) => sum.plus(exactCycleAmount(service.agreedAmountPerCycle)),
+      new Prisma.Decimal(0),
+    );
+
+    const destination = await tx.customerSubscription.create({
+      data: {
+        customerId: source.customerId,
+        name,
+        reference: cleanOptionalText(input.reference),
+        collectionMethod: input.collectionMethod,
+        lifecycleStatus: "draft",
+        collectionHealth: "not_started",
+        billingIntervalMonths,
+        currency,
+        agreedAmountPerCycle: cycleTotal,
+        commercialStartDate: dates.commercialStartDate,
+        billingAnchorDate: dates.billingAnchorDate,
+        nextBillingDate: dates.nextBillingDate,
+        gracePeriodDays,
+        controlMode: "canonical",
+        status: "pending_payment",
+        planTermMonths: billingIntervalMonths,
+        creationKey,
+      },
+      select: { id: true },
+    });
+
+    const transferDate = commercialDateString(dates.commercialStartDate);
+    for (const sourceItemId of partition.dropped) {
+      const ended = await scheduleSubscriptionItemEndInTransaction(tx, {
+        subscriptionItemId: sourceItemId,
+        effectiveUntil: transferDate,
+      });
+      if (ended.mode === "end_billing_period") {
+        await tx.subscriptionItem.update({
+          where: { id: sourceItemId },
+          data: { status: "ended", endedAt: new Date() },
+        });
+      }
+    }
+
+    for (const service of input.services) {
+      if (!service.sourceItemId) continue;
+      const successorId = await transferSubscriptionItemInTransaction(tx, {
+        sourceSubscriptionItemId: service.sourceItemId,
+        targetSubscriptionId: destination.id,
+        transferDate,
+        label: service.label,
+        agreedAmountPerCycle: service.agreedAmountPerCycle,
+        rateClassification: service.rateClassification,
+        changeReason: "Subscription recreated",
+        createdById: input.authorizedById ?? null,
+      });
+      if (aligned && service.initialAdjustment) {
+        const proration = computeProration({
+          startDate: transferDate,
+          renewalDate: commercialDateString(dates.nextBillingDate),
+          billingIntervalMonths,
+          cycleAmount: exactCycleAmount(service.agreedAmountPerCycle).toFixed(2),
+          currency,
+          method: service.initialAdjustment.method,
+          manualAmount: service.initialAdjustment.manualAmount ?? null,
+          reason: service.initialAdjustment.reason ?? null,
+        });
+        if (proration.amountCents > 0) {
+          await recordInitialAdjustment(tx, successorId, proration, input.authorizedById ?? null);
+        }
+      }
+    }
+
+    for (const [index, service] of input.services.entries()) {
+      if (service.sourceItemId) continue;
+      let serviceAssignmentId = cleanOptionalText(service.serviceAssignmentId);
+      if (service.deviceId && serviceAssignmentId) {
+        validation("HARDWARE_CHOICE_CONFLICT", "Choose either an available device or an existing assignment for a service, not both.");
+      }
+      if (service.deviceId) {
+        serviceAssignmentId = await createAssignmentForAvailableDeviceInTransaction(tx, {
+          customerId: source.customerId,
+          deviceId: service.deviceId,
+          startDate: dates.commercialStartDate,
+          nextDueDate: dates.nextBillingDate,
+          intervalMonths: billingIntervalMonths,
+        });
+      }
+      const itemId = await addBillableServiceInTransaction(tx, destination.id, {
+        label: service.label || `Tracking service ${index + 1}`,
+        agreedAmountPerCycle: service.agreedAmountPerCycle,
+        rateClassification: service.rateClassification,
+        rateChangeReason: "Added while recreating a subscription",
+        serviceAssignmentId,
+        serviceActivatedDate: transferDate,
+        billingEffectiveFrom: commercialDateString(aligned ? dates.nextBillingDate : dates.commercialStartDate),
+        createdById: input.authorizedById ?? null,
+      });
+      if (aligned && service.initialAdjustment) {
+        const proration = computeProration({
+          startDate: transferDate,
+          renewalDate: commercialDateString(dates.nextBillingDate),
+          billingIntervalMonths,
+          cycleAmount: exactCycleAmount(service.agreedAmountPerCycle).toFixed(2),
+          currency,
+          method: service.initialAdjustment.method,
+          manualAmount: service.initialAdjustment.manualAmount ?? null,
+          reason: service.initialAdjustment.reason ?? null,
+        });
+        if (proration.amountCents > 0) {
+          await recordInitialAdjustment(tx, itemId, proration, input.authorizedById ?? null);
+        }
+      }
+    }
+
+    await closeRecreatedSource(tx, source.id, source.lifecycleStatus);
+    return { customerId: source.customerId, subscriptionId: destination.id, reused: false };
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+
+  try {
+    return await run();
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+      const winner = await prisma.customerSubscription.findUnique({
+        where: { creationKey },
+        select: { id: true, customerId: true },
+      });
+      if (winner) return { customerId: winner.customerId, subscriptionId: winner.id, reused: true };
+    }
+    throw error;
+  }
+}
+
+async function closeRecreatedSource(
+  tx: Prisma.TransactionClient,
+  sourceId: string,
+  lifecycleStatus: SubscriptionLifecycleStatus | null,
+): Promise<void> {
+  const live = await tx.subscriptionItem.count({
+    where: { customerSubscriptionId: sourceId, status: { notIn: ["ended", "canceled"] } },
+  });
+  if (live > 0) {
+    validation("SOURCE_STILL_HAS_SERVICES", "Every service on the old agreement has to move or end before it can close.");
+  }
+  await tx.recurringInvoiceSchedule.updateMany({
+    where: { customerSubscriptionId: sourceId, status: { in: ["active", "paused"] } },
+    data: { status: "ended" },
+  });
+  if (lifecycleStatus === "draft") {
+    await tx.customerSubscription.update({
+      where: { id: sourceId },
+      data: { lifecycleStatus: "canceled" },
+    });
+  } else if (lifecycleStatus && ["pending_activation", "active", "paused"].includes(lifecycleStatus)) {
+    await tx.customerSubscription.update({
+      where: { id: sourceId },
+      data: { lifecycleStatus: "ended" },
+    });
+  }
+  await tx.subscriptionProviderLink.updateMany({
+    where: { customerSubscriptionId: sourceId, provider: "stripe", endedAt: null },
+    data: { endedAt: new Date() },
+  });
+  await tx.subscriptionCollectionProgram.updateMany({
+    where: { customerSubscriptionId: sourceId, status: "armed" },
+    data: { status: "canceled", canceledAt: new Date() },
+  });
+  await tx.billingOperation.updateMany({
+    where: {
+      customerSubscriptionId: sourceId,
+      status: { in: ["pending", "in_progress", "retry_required"] },
+    },
+    data: {
+      status: "failed",
+      activeKey: null,
+      failureCode: "REPLACED",
+      failureMessage: "Replaced by a recreated subscription.",
+    },
+  });
 }
 
 export type TransferSubscriptionItemToCustomerInput = {

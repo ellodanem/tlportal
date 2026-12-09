@@ -1,3 +1,5 @@
+import Link from "next/link";
+
 import { CollectCardOnFilePanel } from "@/components/admin/canonical-subscription/collect-card-on-file-panel";
 import { CollectPayNowPanel } from "@/components/admin/canonical-subscription/collect-pay-now-panel";
 import { TermRetargetPayNowPanel } from "@/components/admin/canonical-subscription/term-retarget-pay-now-panel";
@@ -6,6 +8,7 @@ import {
   CancelCollectionProgramForm,
 } from "@/components/admin/canonical-subscription/collection-program-controls";
 import { cardClass, displayDate } from "@/components/admin/canonical-subscription/format";
+import { subscriptionRecreatePath } from "@/lib/domain/canonical-subscription-navigation";
 import { startOfUtcDay } from "@/lib/billing/recurring-period";
 import {
   collectionCardLinkStartDate,
@@ -35,6 +38,8 @@ export async function SubscriptionCollectionTab({
     ? collectionLastAutomaticSendDate(firstCharge, subscription.gracePeriodDays)
     : null;
   const linked = openStripeLink(subscription);
+  const stripeStatus = subscription.providerLinks.find((link) => link.provider === "stripe" && link.endedAt == null)?.providerStatus ?? null;
+  const stripeStillRetrying = stripeStatus != null && ["active", "trialing", "past_due", "unpaid"].includes(stripeStatus);
   const canSendCardOnFileNow = Boolean(
     firstCharge && startOfUtcDay(firstCharge).getTime() > startOfUtcDay(new Date()).getTime(),
   );
@@ -54,7 +59,15 @@ export async function SubscriptionCollectionTab({
       <section className={`${cardClass} p-5`}>
         <h2 className="text-xs font-semibold uppercase tracking-wide text-zinc-500">When to ask for the card</h2>
         {linked ? (
-          <p className="mt-3 text-sm text-zinc-600 dark:text-zinc-300">A card is on file. Stripe will charge this subscription automatically. Collection does not send more Checkout links.</p>
+          <div className="mt-3">
+            <p className="text-sm text-zinc-600 dark:text-zinc-300">A card is on file. Stripe will charge this subscription automatically. Collection does not send more Checkout links.</p>
+            {permissions.canManage && !stripeStillRetrying && subscription.items.some((item) => !["ended", "canceled"].includes(item.status)) ? (
+              <p className="mt-3 text-sm text-zinc-600 dark:text-zinc-300">
+                <Link href={subscriptionRecreatePath(subscription.id)} className="font-semibold text-emerald-700 underline dark:text-emerald-400">Recreate subscription</Link>
+                {" "}when Stripe has voided the invoice and will not retry. The same customer, plan, services and trackers are filled in. The old agreement closes when you confirm Review. Nothing is charged until you send a new Checkout link.
+              </p>
+            ) : null}
+          </div>
         ) : program?.status === "armed" ? (
           <div className="mt-3">
             <p className="text-sm text-zinc-600 dark:text-zinc-300">

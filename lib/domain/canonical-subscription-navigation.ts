@@ -42,6 +42,10 @@ export function subscriptionAddServicePath(subscriptionId: string): string {
   return `${subscriptionBasePath(subscriptionId)}/add-service`;
 }
 
+export function subscriptionRecreatePath(subscriptionId: string): string {
+  return `${subscriptionBasePath(subscriptionId)}/recreate`;
+}
+
 export function subscriptionBillingPath(subscriptionId: string): string {
   return `${subscriptionBasePath(subscriptionId)}/billing`;
 }

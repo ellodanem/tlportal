@@ -46,6 +46,7 @@ import { addServiceToSubscription } from "@/lib/services/subscription-service-ad
 import { activateCanonicalManualSubscription } from "@/lib/services/canonical-subscription-activation-service";
 import { CanonicalSubscriptionActivationError } from "@/lib/domain/canonical-subscription-activation";
 import { recordOperationalEvent } from "@/lib/services/operational-event-service";
+import { recreateSubscriptionFromWizard } from "@/lib/services/canonical-subscription-recreate-service";
 import { endServiceAssignmentForRemoval, pauseServiceAssignment, resumeServiceAssignment } from "@/lib/services/service-pause-service";
 import { parseAssetLossReason } from "@/lib/domain/asset-loss";
 import { formatOpenInvoicesNotice, recordCanonicalAssetLoss } from "@/lib/services/asset-loss-service";
@@ -851,6 +852,93 @@ export async function createCanonicalOnboardingAction(
   // Leave this wizard with a server redirect. Returning `{ next }` plus client `router.push`
   // re-sends the large `/new` RSC payload on the action response, so `useActionState` stays
   // pending on Review even though the draft was saved.
+  redirect(destination);
+}
+
+export async function recreateCanonicalSubscriptionAction(
+  _previous: CanonicalSubscriptionFormState,
+  formData: FormData,
+): Promise<CanonicalSubscriptionFormState> {
+  let destination: string;
+  try {
+    const staff = await requireStaff();
+    const sourceSubscriptionId = text(formData, "recreateSourceId");
+    if (!sourceSubscriptionId) return { error: "Choose the agreement to recreate." };
+    const labels = formData.getAll("serviceLabel").map((value) => String(value).trim());
+    const amounts = formData.getAll("serviceAmount").map((value) => String(value).trim());
+    const classifications = formData.getAll("serviceClassification").map((value) => String(value));
+    const deviceIds = formData.getAll("serviceDeviceId").map((value) => String(value).trim());
+    const assignmentIds = formData.getAll("serviceAssignmentId").map((value) => String(value).trim());
+    const sourceItemIds = formData.getAll("serviceSourceItemId").map((value) => String(value).trim());
+    if (!labels.length || labels.some((label) => !label)) return { error: "Every tracking service needs a label." };
+    if (amounts.length !== labels.length || sourceItemIds.length !== labels.length || amounts.some((amount) => !amount)) {
+      return { error: "Every tracking service needs an explicit cycle price." };
+    }
+    const creationKey = optionalText(formData, "creationKey");
+    if (!creationKey) return { error: "Reload this page and confirm the new agreement again." };
+    const aligned = text(formData, "renewalAlignment") === "align_to_renewal";
+    const adjustmentMethods = formData.getAll("serviceAdjustmentMethod").map((value) => String(value));
+    const adjustmentAmounts = formData.getAll("serviceAdjustmentAmount").map((value) => String(value).trim());
+    const adjustmentReasons = formData.getAll("serviceAdjustmentReason").map((value) => String(value).trim());
+    const collectionMethod = text(formData, "collectionMethod") === "stripe_autocharge" ? "stripe_autocharge" as const : "manual_invoice" as const;
+    const commercialStartDate = text(formData, "commercialStartDate");
+    const billingAnchorDate = text(formData, "billingAnchorDate");
+    const nextBillingDate = text(formData, "nextBillingDate");
+    if (!commercialStartDate || !billingAnchorDate || !nextBillingDate) {
+      return { error: "Choose the service start date and renewal before recreating." };
+    }
+
+    const result = await recreateSubscriptionFromWizard({
+      sourceSubscriptionId,
+      stripeStatuses: [],
+      name: text(formData, "name"),
+      reference: optionalText(formData, "reference"),
+      billingIntervalMonths: Number(text(formData, "billingIntervalMonths")),
+      collectionMethod,
+      currency: text(formData, "currency") || "XCD",
+      gracePeriodDays: Number(text(formData, "gracePeriodDays") || "7"),
+      commercialStartDate,
+      billingAnchorDate,
+      nextBillingDate,
+      renewalAlignment: aligned ? "align_to_renewal" : "new_cycle",
+      creationKey,
+      authorizedById: staff.sub,
+      services: labels.map((label, index) => {
+        const method = adjustmentMethods[index];
+        const hasAdjustment = aligned && (method === "daily_proration" || method === "monthly_rounded" || method === "manual_amount");
+        return {
+          sourceItemId: sourceItemIds[index] || null,
+          label,
+          agreedAmountPerCycle: amounts[index] ?? "",
+          rateClassification: classifications[index] === "negotiated" ? "negotiated" as const : "standard" as const,
+          deviceId: deviceIds[index] || null,
+          serviceAssignmentId: assignmentIds[index] || null,
+          initialAdjustment: hasAdjustment
+            ? {
+              method: method as "daily_proration" | "monthly_rounded" | "manual_amount",
+              manualAmount: adjustmentAmounts[index] || null,
+              reason: adjustmentReasons[index] || null,
+            }
+            : null,
+        };
+      }),
+    });
+    await recordOperationalEvent({
+      category: "subscription.recreated",
+      summary: "Subscription recreated. The previous agreement was closed and no payment was sent.",
+      customerId: result.customerId,
+      actorUserId: staff.sub,
+      payload: { sourceSubscriptionId, subscriptionId: result.subscriptionId },
+    });
+    revalidatePath("/admin/subscriptions/canonical");
+    revalidatePath(`/admin/subscriptions/canonical/${sourceSubscriptionId}`);
+    revalidatePath(`/admin/customers/${result.customerId}`);
+    destination = result.collectionMethod === "stripe_autocharge"
+      ? subscriptionCollectionPath(result.subscriptionId)
+      : subscriptionServicesPath(result.subscriptionId);
+  } catch (error) {
+    return actionError(error);
+  }
   redirect(destination);
 }
 
