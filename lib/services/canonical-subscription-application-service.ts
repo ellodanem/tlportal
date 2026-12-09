@@ -23,6 +23,7 @@ import {
   parseOptionalSubscriptionDates,
   previewAnnualProration,
   recurringEffectiveDateForAddition,
+  recreateItemCloseMode,
   subscriptionItemEndMode,
   subscriptionItemTransferMode,
   type AnnualProrationPreview,
@@ -939,8 +940,8 @@ export async function renameCanonicalSubscriptionItem(input: {
 /** Transaction-aware core so other workflows (e.g. asset loss) can end an item atomically. */
 export async function scheduleSubscriptionItemEndInTransaction(
   tx: Prisma.TransactionClient,
-  input: { subscriptionItemId: string; effectiveUntil: string },
-): Promise<{ mode: SubscriptionItemEndMode }> {
+  input: { subscriptionItemId: string; effectiveUntil: string; recreateClose?: boolean },
+): Promise<{ mode: SubscriptionItemEndMode | "close_keeping_invoices" }> {
   const effectiveUntil = commercialDate(input.effectiveUntil, "effectiveUntil");
   const item = await tx.subscriptionItem.findUnique({
     where: { id: input.subscriptionItemId },
@@ -952,11 +953,17 @@ export async function scheduleSubscriptionItemEndInTransaction(
   });
   if (!item) validation("ITEM_NOT_FOUND", "Subscription item not found.");
   await requireEditableSubscription(tx, item.customerSubscriptionId);
-  const mode = subscriptionItemEndMode({
-    effectiveUntil,
-    billingEffectiveFrom: item.billingEffectiveFrom,
-    hasInvoiceSnapshots: item._count.invoiceSnapshots > 0,
-  });
+  const mode = input.recreateClose
+    ? recreateItemCloseMode({
+      boundaryDate: effectiveUntil,
+      billingEffectiveFrom: item.billingEffectiveFrom,
+      hasInvoiceSnapshots: item._count.invoiceSnapshots > 0,
+    })
+    : subscriptionItemEndMode({
+      effectiveUntil,
+      billingEffectiveFrom: item.billingEffectiveFrom,
+      hasInvoiceSnapshots: item._count.invoiceSnapshots > 0,
+    });
   if (mode === "end_billing_period" && item.rates.some((rate) => rate.effectiveFrom >= effectiveUntil)) {
     validation(
       "FUTURE_RATE_CONFLICT",
@@ -964,19 +971,23 @@ export async function scheduleSubscriptionItemEndInTransaction(
     );
   }
 
-  await tx.subscriptionItemRate.updateMany({
-    where: {
-      subscriptionItemId: item.id,
-      effectiveFrom: { lt: effectiveUntil },
-      OR: [{ effectiveUntil: null }, { effectiveUntil: { gt: effectiveUntil } }],
-    },
-    data: { effectiveUntil },
-  });
+  if (mode !== "close_keeping_invoices") {
+    await tx.subscriptionItemRate.updateMany({
+      where: {
+        subscriptionItemId: item.id,
+        effectiveFrom: { lt: effectiveUntil },
+        OR: [{ effectiveUntil: null }, { effectiveUntil: { gt: effectiveUntil } }],
+      },
+      data: { effectiveUntil },
+    });
+  }
   await tx.subscriptionItem.update({
     where: { id: item.id },
     data: mode === "cancel_unbilled"
       ? { status: "canceled", endedAt: new Date() }
-      : { billingEffectiveUntil: effectiveUntil },
+      : mode === "close_keeping_invoices"
+        ? { status: "ended", endedAt: new Date() }
+        : { billingEffectiveUntil: effectiveUntil },
   });
   await syncCanonicalScheduleLines(tx, item.customerSubscriptionId);
   return { mode };
@@ -986,10 +997,14 @@ export async function scheduleSubscriptionItemEnd(input: {
   subscriptionItemId: string;
   effectiveUntil: string;
 }): Promise<{ mode: SubscriptionItemEndMode }> {
-  return prisma.$transaction(
+  const result = await prisma.$transaction(
     (tx) => scheduleSubscriptionItemEndInTransaction(tx, input),
     { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
   );
+  if (result.mode === "close_keeping_invoices") {
+    validation("INVALID_ITEM_DATES", "This service already has invoices, so the end date must be after it started billing.");
+  }
+  return result;
 }
 
 function isPostgresConstraintError(error: unknown): boolean {
@@ -1299,6 +1314,8 @@ type TransferSubscriptionItemInput = {
   createdById?: string | null;
   /** Same-customer transfers stay the default. Cross-customer is the dedicated staff path. */
   allowCrossCustomer?: boolean;
+  /** Recreate may close an already-invoiced service without moving its billing start. */
+  recreateClose?: boolean;
 };
 
 async function transferSubscriptionItemInTransaction(
@@ -1337,11 +1354,17 @@ async function transferSubscriptionItemInTransaction(
       }
     }
     const targetFields = requireCanonicalCommercialFields(targetSubscription);
-    const transferMode = subscriptionItemTransferMode({
-      transferDate,
-      billingEffectiveFrom: source.billingEffectiveFrom,
-      hasInvoiceSnapshots: source._count.invoiceSnapshots > 0,
-    });
+    const transferMode = input.recreateClose
+      ? recreateItemCloseMode({
+        boundaryDate: transferDate,
+        billingEffectiveFrom: source.billingEffectiveFrom,
+        hasInvoiceSnapshots: source._count.invoiceSnapshots > 0,
+      })
+      : subscriptionItemTransferMode({
+        transferDate,
+        billingEffectiveFrom: source.billingEffectiveFrom,
+        hasInvoiceSnapshots: source._count.invoiceSnapshots > 0,
+      });
     if (transferMode === "end_billing_period" && source.rates.some((rate) => rate.effectiveFrom >= transferDate)) {
       validation("FUTURE_RATE_CONFLICT", "Future source rates must be resolved before transfer.");
     }
@@ -1385,23 +1408,27 @@ async function transferSubscriptionItemInTransaction(
       select: { id: true },
     });
 
-    await tx.subscriptionItemRate.updateMany({
-      where: {
-        subscriptionItemId: source.id,
-        effectiveFrom: { lt: transferDate },
-        OR: [{ effectiveUntil: null }, { effectiveUntil: { gt: transferDate } }],
-      },
-      data: { effectiveUntil: transferDate },
-    });
+    if (transferMode !== "close_keeping_invoices") {
+      await tx.subscriptionItemRate.updateMany({
+        where: {
+          subscriptionItemId: source.id,
+          effectiveFrom: { lt: transferDate },
+          OR: [{ effectiveUntil: null }, { effectiveUntil: { gt: transferDate } }],
+        },
+        data: { effectiveUntil: transferDate },
+      });
+    }
     await tx.subscriptionItem.update({
       where: { id: source.id },
       data: transferMode === "cancel_unbilled"
         ? { status: "canceled", endedAt: new Date() }
-        : {
-          billingEffectiveUntil: transferDate,
-          status: "ended",
-          endedAt: new Date(),
-        },
+        : transferMode === "close_keeping_invoices"
+          ? { status: "ended", endedAt: new Date() }
+          : {
+            billingEffectiveUntil: transferDate,
+            status: "ended",
+            endedAt: new Date(),
+          },
     });
     await moveOpenAssignmentsToSuccessor(
       tx,
@@ -1657,6 +1684,7 @@ export async function recreateCanonicalSubscription(
       const ended = await scheduleSubscriptionItemEndInTransaction(tx, {
         subscriptionItemId: sourceItemId,
         effectiveUntil: transferDate,
+        recreateClose: true,
       });
       if (ended.mode === "end_billing_period") {
         await tx.subscriptionItem.update({
@@ -1677,6 +1705,7 @@ export async function recreateCanonicalSubscription(
         rateClassification: service.rateClassification,
         changeReason: "Subscription recreated",
         createdById: input.authorizedById ?? null,
+        recreateClose: true,
       });
       if (aligned && service.initialAdjustment) {
         const proration = computeProration({

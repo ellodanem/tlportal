@@ -9,6 +9,7 @@ import {
   normalizedMonthlyRecurringRevenue,
   parseOptionalSubscriptionDates,
   previewAnnualProration,
+  recreateItemCloseMode,
   recurringEffectiveDateForAddition,
   subscriptionItemEndMode,
   subscriptionItemTransferMode,
@@ -177,6 +178,33 @@ test("a service already in a billing period ends that period on transfer", () =>
       hasInvoiceSnapshots: false,
     }),
     "end_billing_period",
+  );
+});
+
+test("recreate closes an invoiced service that starts on or before billing began", () => {
+  assert.equal(
+    recreateItemCloseMode({
+      boundaryDate: day("2026-12-07"),
+      billingEffectiveFrom: day("2026-12-07"),
+      hasInvoiceSnapshots: true,
+    }),
+    "close_keeping_invoices",
+  );
+  assert.equal(
+    recreateItemCloseMode({
+      boundaryDate: day("2026-12-09"),
+      billingEffectiveFrom: day("2026-03-01"),
+      hasInvoiceSnapshots: true,
+    }),
+    "end_billing_period",
+  );
+  assert.equal(
+    recreateItemCloseMode({
+      boundaryDate: day("2026-12-07"),
+      billingEffectiveFrom: day("2027-01-07"),
+      hasInvoiceSnapshots: false,
+    }),
+    "cancel_unbilled",
   );
 });
 

@@ -6572,3 +6572,17 @@ Local, append-only log of **git commits** and **pushes** for Track Lucia / TL Po
 
 - Agent notes (9a09e8c): Collection shows Recreate subscription when a card is on file and Stripe is not still retrying. The six-step wizard is prefilled. Confirming Review creates a draft, moves kept trackers, ends removed services, expires the old Checkout link, and retires the old agreement. Nothing is charged. Stripe statuses incomplete, active, trialing, past_due, and unpaid are refused. A double submit returns the same new agreement.
 
+
+### 2026-12-09 21:29 UTC — commit `3f9178c`
+
+- docs: record the recreate subscription commit
+
+- Agent notes (3f9178c): Log entry only, for `9a09e8c`.
+
+
+### 2026-12-09 21:29 UTC — pre-push (`main` → origin) @ `3f9178c`
+
+- Hook runs before upload; if the push fails, this entry still exists (edit or add a follow-up note).
+
+- Agent notes (3f9178c): Pushed `3104639..3f9178c` to origin/main.
+

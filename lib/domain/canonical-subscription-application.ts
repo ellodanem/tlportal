@@ -219,6 +219,32 @@ export function subscriptionItemTransferMode(input: {
 
 export type SubscriptionItemEndMode = "end_billing_period" | "cancel_unbilled";
 
+export type RecreateItemCloseMode = SubscriptionItemTransferMode | "close_keeping_invoices";
+
+/**
+ * Recreate follows the transfer rule, except when that rule would refuse because
+ * the service was already invoiced and the new agreement starts on or before
+ * billing started. Then the old service is closed and its invoices stay on it.
+ */
+export function recreateItemCloseMode(input: {
+  boundaryDate: Date;
+  billingEffectiveFrom: Date | null;
+  hasInvoiceSnapshots: boolean;
+}): RecreateItemCloseMode {
+  if (
+    input.billingEffectiveFrom
+    && input.boundaryDate <= input.billingEffectiveFrom
+    && input.hasInvoiceSnapshots
+  ) {
+    return "close_keeping_invoices";
+  }
+  return subscriptionItemTransferMode({
+    transferDate: input.boundaryDate,
+    billingEffectiveFrom: input.billingEffectiveFrom,
+    hasInvoiceSnapshots: input.hasInvoiceSnapshots,
+  });
+}
+
 /**
  * Ending a service before it starts billing on this subscription has nothing to close.
  * Cancel it as never billed (same idea as an unbilled transfer). An end date after

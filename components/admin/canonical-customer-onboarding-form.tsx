@@ -557,13 +557,13 @@ export function CanonicalCustomerOnboardingForm({
           <div><dt className="text-zinc-500">Plan</dt><dd className="font-semibold">{effectiveName} · {cadenceLabel(interval)}</dd></div>
           <div><dt className="text-zinc-500">Recurring total</dt><dd className="font-semibold tabular-nums">EC${formatCents(cycleTotalCents)} per {unit} · {services.length} service{services.length === 1 ? "" : "s"}</dd></div>
           <div><dt className="text-zinc-500">{startDateLater ? "Start date" : alignment === "align_to_renewal" ? "Starts → joins renewal" : "Starts → first renewal"}</dt><dd className="font-semibold">{startDateLater ? "Not scheduled — set after install" : `${displayDate(startDate)} → ${displayDate(nextBillingDate)}${extraGoodwill ? " · extra unpaid goodwill" : ""}`}</dd></div>
-          <div><dt className="text-zinc-500">Billing method</dt><dd className="font-semibold">{collection === "stripe_autocharge" ? "Card billing (Stripe) — collect card from Billing after save" : "Manual invoice"}</dd></div>
-          <div><dt className="text-zinc-500">Hardware</dt><dd className="font-semibold">{services.filter((service) => service.deviceId || adoptedId(service)).length} of {services.length} assigned</dd></div>
+          <div><dt className="text-zinc-500">Billing method</dt><dd className="font-semibold">{collection === "stripe_autocharge" ? (recreate ? "Card billing (Stripe) — send Checkout from Collection after save" : "Card billing (Stripe) — collect card from Billing after save") : "Manual invoice"}</dd></div>
+          <div><dt className="text-zinc-500">Hardware</dt><dd className="font-semibold">{services.filter((service) => service.deviceId || adoptedId(service) || Boolean(service.sourceItemId && service.deviceLabel)).length} of {services.length} assigned</dd></div>
         </dl>
         <ul className="mt-4 divide-y divide-emerald-200 rounded-lg bg-white text-sm dark:divide-zinc-800 dark:bg-zinc-900">
           {services.map((service, index) => (
             <li key={service.key} className="flex flex-col gap-1 p-3 sm:flex-row sm:justify-between">
-              <span className="font-medium">{service.label.trim() || `Service ${index + 1}`}</span>
+              <span className="font-medium">{service.label.trim() || `Service ${index + 1}`}{service.deviceLabel ? ` · ${service.deviceLabel}` : ""}</span>
               <span className="tabular-nums text-zinc-600 dark:text-zinc-300">EC${computed[index].cents != null ? formatCents(computed[index].cents!) : "—"} per {unit}{computed[index].proration && computed[index].proration!.amountCents > 0 ? ` · partial period EC$${computed[index].proration!.amount} agreed, not invoiced` : ""}</span>
             </li>
           ))}
