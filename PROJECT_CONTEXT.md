@@ -6565,3 +6565,10 @@ Local, append-only log of **git commits** and **pushes** for Track Lucia / TL Po
 
 - Agent notes (3104639): Pushed `ab15c35..3104639` to origin/main.
 
+
+### 2026-12-09 21:28 UTC — commit `9a09e8c`
+
+- feat(subscriptions): recreate a voided card agreement without charging
+
+- Agent notes (9a09e8c): Collection shows Recreate subscription when a card is on file and Stripe is not still retrying. The six-step wizard is prefilled. Confirming Review creates a draft, moves kept trackers, ends removed services, expires the old Checkout link, and retires the old agreement. Nothing is charged. Stripe statuses incomplete, active, trialing, past_due, and unpaid are refused. A double submit returns the same new agreement.
+
