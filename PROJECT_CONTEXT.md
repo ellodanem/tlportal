@@ -6607,3 +6607,24 @@ Local, append-only log of **git commits** and **pushes** for Track Lucia / TL Po
 
 - Agent notes (8e01f05): Pushed `3f9178c..8e01f05` to origin/main.
 
+
+### 2026-12-09 21:53 UTC — commit `d62fbf1`
+
+- fix(subscriptions): let the recreate invoice close pass the production type check
+
+- Agent notes (d62fbf1): `8e01f05` failed production typecheck, so the invoice-close fix never went live. This narrows the normal end-service result so the build can deploy `20d2311`.
+
+
+### 2026-12-09 21:53 UTC — pre-push (`main` → origin) @ `d62fbf1`
+
+- Hook runs before upload; if the push fails, this entry still exists (edit or add a follow-up note).
+
+- Agent notes (d62fbf1): Pushed `8e01f05..d62fbf1` to origin/main. The previous production deploy of `8e01f05` failed typecheck.
+
+
+### 2026-12-17 11:16 UTC — commit `ba22aa0`
+
+- feat(subscriptions): show expected and collected revenue by month
+
+- Agent notes (ba22aa0): New Subscriptions page at `/admin/subscriptions/projection`. Each month shows the renewal that falls in it and what has been collected against that charge. December splits collected, still to bill, and outstanding. Later months leave collected blank. A legacy card subscription is left out of the forward schedule when a canonical agreement already bills that customer on the same cadence. Linked from the Subscriptions submenu, the subscriptions list, and Reports.
+
