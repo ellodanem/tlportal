@@ -319,7 +319,12 @@ export function AdminSidebar({
             <NavIcon Icon={Icon} />
             <span className={collapsed ? "sr-only" : ""}>{label}</span>
           </Link>
-          {showSub ? <Link href="/admin/recurring-invoices" className={subNavClass(pathname.startsWith("/admin/recurring-invoices"))}><IconNavRecurring className="h-4 w-4 shrink-0 opacity-80" /><span>Billing schedules</span></Link> : null}
+          {showSub ? (
+            <>
+              <Link href="/admin/subscriptions/projection" className={subNavClass(pathname.startsWith("/admin/subscriptions/projection"))}><IconNavReports className="h-4 w-4 shrink-0 opacity-80" /><span>Projection</span></Link>
+              <Link href="/admin/recurring-invoices" className={subNavClass(pathname.startsWith("/admin/recurring-invoices"))}><IconNavRecurring className="h-4 w-4 shrink-0 opacity-80" /><span>Billing schedules</span></Link>
+            </>
+          ) : null}
         </div>
       );
     }

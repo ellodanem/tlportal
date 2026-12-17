@@ -154,6 +154,8 @@ export default async function SubscriptionsPage({ searchParams }: Props) {
 
     <p className="px-1 text-xs text-zinc-500 dark:text-zinc-400">
       Related:{" "}
+      <Link href="/admin/subscriptions/projection" className="font-medium hover:text-zinc-800 hover:underline dark:hover:text-zinc-200">Projection</Link>
+      {" \u00b7 "}
       <Link href="/admin/subscriptions/attention" className="font-medium hover:text-zinc-800 hover:underline dark:hover:text-zinc-200">Attention queue</Link>
       {" \u00b7 "}
       <Link href="/admin/subscriptions/canonical/migrations" className="font-medium hover:text-zinc-800 hover:underline dark:hover:text-zinc-200">Migration history</Link>

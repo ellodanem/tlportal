@@ -44,6 +44,12 @@ export default async function AdminBillingReportsPage({ searchParams }: Props) {
           </h1>
           <p className="mt-1 max-w-2xl text-sm text-zinc-600 dark:text-zinc-400">
             Operational revenue, expense, and receivables reporting from native TL billing data.
+            {" "}
+            <Link href="/admin/subscriptions/projection" className="font-medium text-emerald-700 hover:underline dark:text-emerald-400">
+              Subscription projection
+            </Link>
+            {" "}
+            shows what each month&apos;s renewals are expected to produce.
           </p>
         </div>
         <div className="flex flex-wrap gap-2 print:hidden">
