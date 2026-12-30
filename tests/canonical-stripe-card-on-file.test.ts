@@ -128,6 +128,16 @@ test("pay-now Checkout omits trial_end so Stripe charges when the customer compl
   assert.match(source, /kind === "card_on_file" \? cardOnFileDelayedChargeParams\(input\.nextBillingDate\) : \{\}/);
 });
 
+test("pay-now Checkout completion records the paid invoice and advances the renewal", async () => {
+  const webhook = await readFile("lib/services/canonical-stripe-card-on-file-webhook-service.ts", "utf8");
+  assert.match(webhook, /recordPayNowCheckoutPayment/);
+  assert.match(webhook, /syncStripeInvoiceToDatabase/);
+  assert.match(webhook, /applyPaidStripeInvoiceToAdoptedSubscription/);
+  assert.match(webhook, /isPayNowOperationKey/);
+  const backfill = await readFile("lib/services/stripe-invoice-backfill-service.ts", "utf8");
+  assert.match(backfill, /applyMirroredPaidInvoicesToAdoptedSubscriptions\(mirroredIds\)/);
+});
+
 test("an expired Checkout does not revert the subscription if a newer session owns the operation", async () => {
   const source = await readFile("lib/services/canonical-stripe-card-on-file-service.ts", "utf8");
   assert.match(source, /operation\.providerReference !== input\.checkoutSessionId/);

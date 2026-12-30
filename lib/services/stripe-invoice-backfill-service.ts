@@ -169,6 +169,8 @@ export async function syncStripeInvoicesForCustomer(
     else receipts.emailed += 1;
   }
 
+  await applyMirroredPaidInvoicesToAdoptedSubscriptions(mirroredIds);
+
   return {
     ok: true,
     listed: invoices.length,
