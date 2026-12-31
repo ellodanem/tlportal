@@ -6659,3 +6659,10 @@ Local, append-only log of **git commits** and **pushes** for Track Lucia / TL Po
 
 - Agent notes (8360a8f): Added 10-month as a supported billing term for Autozone's renewal. Database checks, validation, labels, catalog default EC$300, and Stripe month intervals now include 10. Production migration `20261231170000_ten_month_canonical_terms` was applied. Autozone is still on the 4-month agreement with unpaid TL-INV-100997; `scripts/renew-autozone-ten-month.ts` is dry-run until after deploy. Left uncommitted: outstanding-invoice reminder files.
 
+
+### 2026-12-31 21:00 UTC — commit `9aa3f7c`
+
+- docs: record the 10-month billing commit
+
+- Agent notes (9aa3f7c): Log entry only, for `8360a8f`.
+
