@@ -3,7 +3,10 @@ import "server-only";
 import type { RecurringScheduleStatus } from "@prisma/client";
 
 import type { NativeInvoicePdfLine } from "@/lib/billing/native-invoice-pdf";
-import { isSupportedSubscriptionIntervalMonths } from "@/lib/domain/canonical-subscription";
+import {
+  isSupportedSubscriptionIntervalMonths,
+  supportedSubscriptionIntervalMonthsPhrase,
+} from "@/lib/domain/canonical-subscription";
 
 export type RecurringScheduleRequestPayload = {
   name: string | null;
@@ -70,7 +73,7 @@ export function parseRecurringScheduleRequestBody(
 
   const intervalMonths = Number(b.intervalMonths ?? 1);
   if (!isSupportedSubscriptionIntervalMonths(intervalMonths)) {
-    return { error: "Interval must be 1, 3, 4, 6, or 12 months." };
+    return { error: `Interval must be ${supportedSubscriptionIntervalMonthsPhrase()}.` };
   }
 
   const dueDaysAfterIssue = Number(b.dueDaysAfterIssue ?? 30);

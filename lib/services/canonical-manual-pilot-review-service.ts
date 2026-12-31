@@ -3,6 +3,7 @@ import "server-only";
 import { Prisma } from "@prisma/client";
 
 import { addUtcMonths } from "@/lib/billing/recurring-period";
+import type { SupportedSubscriptionIntervalMonths } from "@/lib/domain/canonical-subscription";
 import { prisma } from "@/lib/db";
 import { commercialDate, commercialDateString } from "@/lib/domain/canonical-subscription-application";
 import {
@@ -516,7 +517,7 @@ export async function buildCanonicalManualPilotMigrationPlan(
     reference: input.reference,
     collectionMethod: "manual_invoice",
     lifecycleStatus: "active",
-      billingIntervalMonths: proposal.billingIntervalMonths as 1 | 3 | 4 | 6 | 12,
+      billingIntervalMonths: proposal.billingIntervalMonths as SupportedSubscriptionIntervalMonths,
     currency: proposal.currency,
     commercialStartDate: input.commercialStartDate,
     billingAnchorDate: input.billingAnchorDate,

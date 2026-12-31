@@ -3,6 +3,7 @@ import "server-only";
 import { type InvoiceMigrationClassification, Prisma } from "@prisma/client";
 import type Stripe from "stripe";
 
+import type { SupportedSubscriptionIntervalMonths } from "@/lib/domain/canonical-subscription";
 import { prisma } from "@/lib/db";
 import {
   createCanonicalMigrationPlan,
@@ -721,7 +722,7 @@ function decisionForCandidate(
     reference: `migration-${proposal.sourceKind}-${proposal.sourceId}`,
     collectionMethod: "manual_invoice",
     lifecycleStatus: proposal.lifecycleStatus === "paused" ? "paused" : "active",
-    billingIntervalMonths: proposal.billingIntervalMonths as 1 | 3 | 4 | 6 | 12,
+    billingIntervalMonths: proposal.billingIntervalMonths as SupportedSubscriptionIntervalMonths,
     currency: proposal.currency,
     commercialStartDate: anchor,
     billingAnchorDate: anchor,
@@ -1053,7 +1054,7 @@ export async function createOwnerApprovedIndividualMigrationCampaign(input: {
     reference: `migration-${found.proposal.sourceKind}-${found.proposal.sourceId}`,
     collectionMethod: found.proposal.collectionMethod ?? "manual_invoice",
     lifecycleStatus: found.proposal.lifecycleStatus === "paused" ? "paused" : "active",
-    billingIntervalMonths: found.proposal.billingIntervalMonths as 1 | 3 | 4 | 6 | 12,
+    billingIntervalMonths: found.proposal.billingIntervalMonths as SupportedSubscriptionIntervalMonths,
     currency: found.proposal.currency,
     commercialStartDate: input.commercialStartDate,
     billingAnchorDate: input.billingAnchorDate,

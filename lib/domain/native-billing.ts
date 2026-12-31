@@ -123,7 +123,9 @@ export const RECURRING_SCHEDULE_STATUS_LABELS: Record<RecurringScheduleStatus, s
 export const RECURRING_INTERVAL_MONTH_OPTIONS = [
   { months: 1, label: "Monthly" },
   { months: 3, label: "Quarterly (3 mo)" },
+  { months: 4, label: "Every 4 months" },
   { months: 6, label: "Semi-annual (6 mo)" },
+  { months: 10, label: "Every 10 months" },
   { months: 12, label: "Annual (12 mo)" },
 ] as const;
 

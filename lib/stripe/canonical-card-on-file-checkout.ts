@@ -39,7 +39,7 @@ function priceLookupKey(fingerprint: string): string {
 
 function recurringParameters(months: number): Stripe.PriceCreateParams.Recurring {
   if (months === 12) return { interval: "year", interval_count: 1 };
-  if ([1, 3, 4, 6].includes(months)) return { interval: "month", interval_count: months };
+  if ([1, 3, 4, 6, 10].includes(months)) return { interval: "month", interval_count: months };
   throw new Error(`Stripe card-on-file Checkout does not support a ${months}-month interval.`);
 }
 

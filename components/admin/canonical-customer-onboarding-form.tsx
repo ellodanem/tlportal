@@ -7,6 +7,7 @@ import {
   type CanonicalSubscriptionFormState,
 } from "@/app/admin/subscriptions/canonical/actions";
 import { DevicePicker, type DevicePickerDevice } from "@/components/admin/device-picker";
+import { SUPPORTED_SUBSCRIPTION_INTERVAL_MONTHS } from "@/lib/domain/canonical-subscription";
 import type { RecreatePrefill } from "@/lib/domain/canonical-subscription-recreate";
 import {
   addMonthsClamped,
@@ -58,7 +59,7 @@ const initialState: CanonicalSubscriptionFormState = {};
 const inputClass = "mt-1 min-h-11 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2.5 text-sm outline-none focus:border-emerald-600 dark:border-zinc-700 dark:bg-zinc-950";
 const cardClass = "rounded-xl border border-zinc-200 bg-white p-4 sm:p-6 dark:border-zinc-800 dark:bg-zinc-900";
 const steps = ["Customer", "Plan", "Customize", "Hardware", "Billing", "Review"] as const;
-const FALLBACK_CADENCES = [1, 3, 6, 12];
+const FALLBACK_CADENCES = SUPPORTED_SUBSCRIPTION_INTERVAL_MONTHS;
 
 function displayDate(value: string) {
   const [year, month, day] = value.split("-").map(Number);

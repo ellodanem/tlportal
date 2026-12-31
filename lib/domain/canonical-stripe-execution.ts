@@ -13,6 +13,7 @@ import {
   type LocalStripeProviderLink,
   type ObservedStripeSubscription,
 } from "@/lib/domain/canonical-stripe-shadow";
+import type { SupportedSubscriptionIntervalMonths } from "@/lib/domain/canonical-subscription";
 
 export const CANONICAL_STRIPE_EXECUTION_FLAG = "CANONICAL_STRIPE_EXECUTION_ENABLED";
 export const CANONICAL_STRIPE_TEST_PROVIDER_FLAG = "CANONICAL_STRIPE_TEST_PROVIDER_ENABLED";
@@ -151,7 +152,7 @@ export type CanonicalStripeOperationProposal = {
   billingAnchorDate: Date;
   nextBillingDate: Date;
   currency: string;
-  billingIntervalMonths: 1 | 3 | 4 | 6 | 12;
+  billingIntervalMonths: SupportedSubscriptionIntervalMonths;
   actions: CanonicalStripeOperationAction[];
   rateGroups: ReturnType<typeof serializedGroups>;
 };

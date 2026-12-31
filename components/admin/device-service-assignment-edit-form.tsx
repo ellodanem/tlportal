@@ -75,7 +75,7 @@ export function DeviceServiceAssignmentEditForm({
           ))}
         </select>
         <p className="mt-1 text-xs text-zinc-500">
-          How often this device renews (1 / 3 / 6 / 12 months). You can set this before start and next-due dates.
+          How often this device renews (1 / 3 / 4 / 6 / 10 / 12 months). You can set this before start and next-due dates.
         </p>
       </div>
 

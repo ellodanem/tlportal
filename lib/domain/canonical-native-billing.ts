@@ -1,5 +1,6 @@
 import { Prisma, type SubscriptionCollectionHealth } from "@prisma/client";
 
+import type { SupportedSubscriptionIntervalMonths } from "./canonical-subscription";
 import {
   canonicalBillingInterval,
   normalizeCurrency,
@@ -121,7 +122,7 @@ export type CanonicalBillingCycleLine = {
 };
 
 export type CanonicalBillingCycle = {
-  billingIntervalMonths: 1 | 3 | 4 | 6 | 12;
+  billingIntervalMonths: SupportedSubscriptionIntervalMonths;
   currency: string;
   periodStart: Date;
   lines: CanonicalBillingCycleLine[];

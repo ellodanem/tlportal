@@ -22,7 +22,7 @@ function snapshot(): LegacyBillingSnapshot {
     customers: [{ id: "customer-1", billingMode: "stripe_subscription", archivedAt: null }],
     subscriptions: [],
     billingAccounts: [],
-    catalogPrices: [1, 3, 4, 6, 12].map((durationMonths) => ({
+    catalogPrices: [1, 3, 4, 6, 10, 12].map((durationMonths) => ({
       id: `catalog-${durationMonths}`,
       monthlyRateXcd: "25.00",
       durationMonths,

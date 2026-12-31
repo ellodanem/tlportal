@@ -5,7 +5,10 @@ import { after } from "next/server";
 import { customerWorkspacePath } from "@/lib/admin/customer-workspace-path";
 
 import { getSession } from "@/lib/auth/get-session";
-import { isSupportedSubscriptionIntervalMonths } from "@/lib/domain/canonical-subscription";
+import {
+  isSupportedSubscriptionIntervalMonths,
+  supportedSubscriptionIntervalMonthsPhrase,
+} from "@/lib/domain/canonical-subscription";
 import { prisma } from "@/lib/db";
 import { assertCustomerNotCanonicalManaged } from "@/lib/services/canonical-ownership-guard-service";
 import { sendAppEmail } from "@/lib/email/send-mail";
@@ -125,7 +128,7 @@ async function parseCheckoutForm(formData: FormData): Promise<
     return { error: "Missing customer id." };
   }
   if (!isSupportedSubscriptionIntervalMonths(months)) {
-    return { error: "Choose a valid plan term (1, 3, 4, 6, or 12 months)." };
+    return { error: `Choose a valid plan term (${supportedSubscriptionIntervalMonthsPhrase()}).` };
   }
 
   const vehicleCount = parseVehicleCount(String(formData.get("vehicleCount") ?? "")) ?? 1;
@@ -844,7 +847,7 @@ export async function setStripeMonthlyRateAction(
 
   const months = Number(String(formData.get("durationMonths") ?? ""));
   if (!isSupportedSubscriptionIntervalMonths(months)) {
-    return { error: "Choose a valid plan term (1, 3, 4, 6, or 12 months)." };
+    return { error: `Choose a valid plan term (${supportedSubscriptionIntervalMonthsPhrase()}).` };
   }
   const vehicleCount = parseVehicleCount(String(formData.get("vehicleCount") ?? "")) ?? 1;
 

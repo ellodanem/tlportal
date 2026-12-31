@@ -503,7 +503,7 @@ function RenewalOpsBody({
 
       {missingTerm ? (
         <p className="mt-3 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-100">
-          One or more assignments have no billing term — choose 1 / 3 / 6 / 12 months below before marking paid.
+          One or more assignments have no billing term — choose 1 / 3 / 4 / 6 / 10 / 12 months below before marking paid.
         </p>
       ) : null}
 

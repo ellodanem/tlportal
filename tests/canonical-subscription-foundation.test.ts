@@ -32,8 +32,18 @@ const fourMonthMigrationSql = readFileSync(
   "utf8",
 );
 
-test("canonical billing intervals support 1, 3, 4, 6, and 12 months", () => {
-  for (const interval of [1, 3, 4, 6, 12]) {
+const tenMonthMigrationSql = readFileSync(
+  fileURLToPath(
+    new URL(
+      "../prisma/migrations/20261231170000_ten_month_canonical_terms/migration.sql",
+      import.meta.url,
+    ),
+  ),
+  "utf8",
+);
+
+test("canonical billing intervals support 1, 3, 4, 6, 10, and 12 months", () => {
+  for (const interval of [1, 3, 4, 6, 10, 12]) {
     assert.equal(isSupportedSubscriptionIntervalMonths(interval), true);
     assert.doesNotThrow(() => assertSupportedSubscriptionIntervalMonths(interval));
   }
@@ -42,7 +52,7 @@ test("canonical billing intervals support 1, 3, 4, 6, and 12 months", () => {
     assert.equal(isSupportedSubscriptionIntervalMonths(interval), false);
     assert.throws(
       () => assertSupportedSubscriptionIntervalMonths(interval),
-      /1, 3, 4, 6, or 12 months/,
+      /1, 3, 4, 6, 10, or 12 months/,
     );
   }
 });
@@ -98,6 +108,14 @@ test("four-month support is additive and updates every canonical rate constraint
   }
   assert.equal((fourMonthMigrationSql.match(/IN \(1, 3, 4, 6, 12\)/g) ?? []).length, 4);
   assert.doesNotMatch(fourMonthMigrationSql, /DELETE\s+FROM|UPDATE\s+"(?:CustomerSubscription|SubscriptionItemRate|SubscriptionProviderItem)"/i);
+});
+
+test("ten-month support is additive and updates every canonical rate constraint", () => {
+  for (const table of ["CustomerSubscription", "SubscriptionItemRate", "SubscriptionProviderItem", "CanonicalManualPilotActivation"]) {
+    assert.match(tenMonthMigrationSql, new RegExp(`ALTER TABLE "${table}"`));
+  }
+  assert.equal((tenMonthMigrationSql.match(/IN \(1, 3, 4, 6, 10, 12\)/g) ?? []).length, 4);
+  assert.doesNotMatch(tenMonthMigrationSql, /DELETE\s+FROM|UPDATE\s+"(?:CustomerSubscription|SubscriptionItemRate|SubscriptionProviderItem)"/i);
 });
 
 test("historical invoices and recurring schedules remain valid without attribution", () => {

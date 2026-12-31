@@ -8,6 +8,7 @@ import {
   resolveCanonicalBillingCycle,
   type CanonicalBillingConfigurationInput,
 } from "@/lib/domain/canonical-native-billing";
+import type { SupportedSubscriptionIntervalMonths } from "@/lib/domain/canonical-subscription";
 import {
   canonicalBillingInterval,
   exactCycleAmount,
@@ -74,7 +75,7 @@ export type CanonicalStripeConfigurationInput = CanonicalBillingConfigurationInp
 export type CanonicalStripeRateGroup = {
   fingerprint: string;
   currency: string;
-  billingIntervalMonths: 1 | 3 | 4 | 6 | 12;
+  billingIntervalMonths: SupportedSubscriptionIntervalMonths;
   agreedAmountPerCycle: Prisma.Decimal;
   quantity: number;
   recurringTotal: Prisma.Decimal;
@@ -97,7 +98,7 @@ export type CanonicalStripeRateGroupPlan = {
   billingAnchorDate: Date;
   nextBillingDate: Date;
   currency: string;
-  billingIntervalMonths: 1 | 3 | 4 | 6 | 12;
+  billingIntervalMonths: SupportedSubscriptionIntervalMonths;
   expectedRecurringTotal: Prisma.Decimal;
   groups: CanonicalStripeRateGroup[];
 };

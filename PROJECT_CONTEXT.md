@@ -6628,3 +6628,27 @@ Local, append-only log of **git commits** and **pushes** for Track Lucia / TL Po
 
 - Agent notes (ba22aa0): New Subscriptions page at `/admin/subscriptions/projection`. Each month shows the renewal that falls in it and what has been collected against that charge. December splits collected, still to bill, and outstanding. Later months leave collected blank. A legacy card subscription is left out of the forward schedule when a canonical agreement already bills that customer on the same cadence. Linked from the Subscriptions submenu, the subscriptions list, and Reports.
 
+
+### 2026-12-17 11:17 UTC — commit `934e0f3`
+
+- docs: record the subscription projection
+
+- Agent notes (934e0f3): Log entry only, for `ba22aa0`.
+
+
+### 2026-12-17 11:17 UTC — pre-push (`main` → origin) @ `934e0f3`
+
+- Hook runs before upload; if the push fails, this entry still exists (edit or add a follow-up note).
+
+- Agent notes (934e0f3): Pushed `d62fbf1..934e0f3` to origin/main.
+
+
+### 2026-12-30 14:42 UTC — commit `f3cbfad`
+
+- fix(subscriptions): record a pay-now payment so the renewal date moves immediately
+
+
+### 2026-12-30 14:42 UTC — pre-push (`main` → origin) @ `f3cbfad`
+
+- Hook runs before upload; if the push fails, this entry still exists (edit or add a follow-up note).
+

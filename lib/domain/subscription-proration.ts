@@ -254,6 +254,7 @@ export function cadenceLabel(months: number | null | undefined): string {
   if (months === 3) return "Quarterly";
   if (months === 4) return "Every 4 months";
   if (months === 6) return "Every 6 months";
+  if (months === 10) return "Every 10 months";
   if (months === 12) return "Annual";
   return "Not configured";
 }
@@ -263,6 +264,7 @@ export function cycleUnitLabel(months: number | null | undefined): string {
   if (months === 3) return "quarter";
   if (months === 4) return "4 months";
   if (months === 6) return "6 months";
+  if (months === 10) return "10 months";
   if (months === 12) return "year";
   return "cycle";
 }

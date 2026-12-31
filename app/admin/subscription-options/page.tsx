@@ -28,7 +28,7 @@ export default async function SubscriptionOptionsPage() {
         <div>
           <h1 className="text-2xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-50">Subscription options</h1>
           <p className="mt-1 max-w-xl text-sm text-zinc-600 dark:text-zinc-400">
-            Four fixed plans (1, 3, 6, and 12 month). Prices are in XCD (Eastern Caribbean dollars); only the price for each
+            Fixed plans for each supported billing term. Prices are in XCD (Eastern Caribbean dollars); only the price for each
             plan can be edited. The public form shows &quot;Billed monthly per vehicle&quot; under the dropdown. The
             applicant&apos;s choice is copied into customer
             notes on approval (Invoiless remains a separate admin step).

@@ -11,6 +11,7 @@ const DEFAULT_PRICE_XCD: Record<(typeof SUBSCRIPTION_PLAN_MONTHS)[number], numbe
   3: 90,
   4: 120,
   6: 180,
+  10: 300,
   12: 330,
 };
 

@@ -24,7 +24,10 @@ import {
   recurringBillingHeldForPastDue,
 } from "@/lib/domain/canonical-native-billing";
 import { groupedLinesStillValid } from "@/lib/domain/canonical-schedule-presentation";
-import { isSupportedSubscriptionIntervalMonths } from "@/lib/domain/canonical-subscription";
+import {
+  isSupportedSubscriptionIntervalMonths,
+  supportedSubscriptionIntervalMonthsPhrase,
+} from "@/lib/domain/canonical-subscription";
 import {
   computeLineTotal,
   toMoneyString,
@@ -87,7 +90,7 @@ function lineCreateData(lines: RecurringScheduleLineInput[]) {
 function validateScheduleInput(input: CreateRecurringScheduleInput): void {
   if (!input.lineItems.length) throw new Error("A schedule needs at least one line item.");
   if (!isSupportedSubscriptionIntervalMonths(input.intervalMonths)) {
-    throw new Error("Interval must be 1, 3, 4, 6, or 12 months.");
+    throw new Error(`Interval must be ${supportedSubscriptionIntervalMonthsPhrase()}.`);
   }
   const billTo = input.billToLines ?? [];
   if (!input.customerId && !billTo.length && !input.billToName?.trim()) {

@@ -71,6 +71,7 @@ function cadenceLabel(months: number | null): string {
   if (months === 3) return "Quarterly";
   if (months === 4) return "Every 4 months";
   if (months === 6) return "Every 6 months";
+  if (months === 10) return "Every 10 months";
   if (months === 12) return "Annual";
   return "Unclassified cadence";
 }

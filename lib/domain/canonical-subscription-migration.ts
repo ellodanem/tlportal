@@ -1,6 +1,11 @@
 import { createHash } from "node:crypto";
 
 import {
+  isSupportedSubscriptionIntervalMonths,
+  supportedSubscriptionIntervalMonthsPhrase,
+  type SupportedSubscriptionIntervalMonths,
+} from "./canonical-subscription";
+import {
   analyzeSubscriptionMigration,
   type CustomerMigrationReview,
   type LegacyBillingSnapshot,
@@ -69,7 +74,7 @@ export type ApprovedArrangementDecision = {
   reference: string;
   collectionMethod: CollectionMethod;
   lifecycleStatus: LifecycleStatus;
-  billingIntervalMonths: 1 | 3 | 4 | 6 | 12;
+  billingIntervalMonths: SupportedSubscriptionIntervalMonths;
   currency: string;
   commercialStartDate: string;
   billingAnchorDate: string;
@@ -112,7 +117,7 @@ export type CanonicalMigrationPlanEntry = {
     reference: string;
     collectionMethod: CollectionMethod;
     lifecycleStatus: LifecycleStatus;
-    billingIntervalMonths: 1 | 3 | 4 | 6 | 12;
+    billingIntervalMonths: SupportedSubscriptionIntervalMonths;
     currency: string;
     commercialStartDate: string;
     billingAnchorDate: string;
@@ -318,10 +323,10 @@ function normalizeDecision(
   if (!CURRENCY_PATTERN.test(currency)) {
     throw new CanonicalMigrationPlanningError("INVALID_CURRENCY", "currency must be a three-letter code.", proposalId);
   }
-  if (![1, 3, 4, 6, 12].includes(decision.billingIntervalMonths)) {
+  if (!isSupportedSubscriptionIntervalMonths(decision.billingIntervalMonths)) {
     throw new CanonicalMigrationPlanningError(
       "INVALID_INTERVAL",
-      "billingIntervalMonths must be 1, 3, 4, 6, or 12.",
+      `billingIntervalMonths must be ${supportedSubscriptionIntervalMonthsPhrase()}.`,
       proposalId,
     );
   }

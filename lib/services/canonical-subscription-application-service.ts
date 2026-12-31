@@ -9,6 +9,7 @@ import {
 
 import { isAssignablePurpose, nonAssignablePurposeMessage } from "@/lib/admin/device-usage-purpose";
 import { prisma } from "@/lib/db";
+import type { SupportedSubscriptionIntervalMonths } from "@/lib/domain/canonical-subscription";
 import {
   CanonicalSubscriptionValidationError,
   assertLifecycleTransition,
@@ -165,7 +166,7 @@ async function requireEditableSubscription(
 
 function requireCanonicalDraftFields(subscription: EditableSubscription): {
   lifecycleStatus: SubscriptionLifecycleStatus;
-  billingIntervalMonths: 1 | 3 | 4 | 6 | 12;
+  billingIntervalMonths: SupportedSubscriptionIntervalMonths;
   currency: string;
   agreedAmountPerCycle: Prisma.Decimal;
 } {
@@ -187,7 +188,7 @@ function requireCanonicalDraftFields(subscription: EditableSubscription): {
 
 function requireCanonicalCommercialFields(subscription: EditableSubscription): {
   lifecycleStatus: SubscriptionLifecycleStatus;
-  billingIntervalMonths: 1 | 3 | 4 | 6 | 12;
+  billingIntervalMonths: SupportedSubscriptionIntervalMonths;
   currency: string;
   agreedAmountPerCycle: Prisma.Decimal;
   nextBillingDate: Date;

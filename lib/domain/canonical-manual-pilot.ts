@@ -2,6 +2,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 
 import { Prisma } from "@prisma/client";
 
+import type { SupportedSubscriptionIntervalMonths } from "./canonical-subscription";
 import {
   migrationFingerprint,
   type CanonicalMigrationPlan,
@@ -67,7 +68,7 @@ export type CanonicalManualPilotProposal = {
   migrationPlanFingerprint: string;
   sourceStateFingerprint: string;
   cutoverPeriodStart: string;
-  billingIntervalMonths: 1 | 3 | 4 | 6 | 12;
+  billingIntervalMonths: SupportedSubscriptionIntervalMonths;
   currency: string;
   recurringAmount: string;
   itemCount: number;

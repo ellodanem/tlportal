@@ -2,6 +2,7 @@ import "server-only";
 
 import { Prisma } from "@prisma/client";
 
+import type { SupportedSubscriptionIntervalMonths } from "@/lib/domain/canonical-subscription";
 import { prisma } from "@/lib/db";
 import {
   assertCanonicalStripeShadowEnabled,
@@ -60,7 +61,7 @@ export type CanonicalStripeShadowReadModel = {
   controlMode: "shadow" | "canonical";
   expectedRecurringTotal: string;
   currency: string;
-  billingIntervalMonths: 1 | 3 | 4 | 6 | 12;
+  billingIntervalMonths: SupportedSubscriptionIntervalMonths;
   billingAnchorDate: Date;
   nextBillingDate: Date;
   rateGroups: {

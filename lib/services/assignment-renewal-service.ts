@@ -9,6 +9,7 @@ import {
   openAssignmentWhere,
   stripeTrackAssignmentWhere,
 } from "@/lib/domain/service-assignment-queries";
+import { supportedSubscriptionIntervalMonthsPhrase } from "@/lib/domain/canonical-subscription";
 import { prisma } from "@/lib/db";
 import { formatPlanTerm } from "@/lib/subscription-options/display";
 
@@ -73,7 +74,7 @@ export function computeNextDueAfterPayment(
 ): { baseDate: Date; newNextDue: Date } | { error: string } {
   const months = assignment.intervalMonths;
   if (months == null || !Number.isFinite(months) || months <= 0) {
-    return { error: "Set a billing term (1, 3, 4, 6, or 12 months) on this assignment before marking paid." };
+    return { error: `Set a billing term (${supportedSubscriptionIntervalMonthsPhrase()}) on this assignment before marking paid.` };
   }
   const baseDate = resolveAdvanceBaseDate(assignment);
   return { baseDate, newNextDue: addCalendarMonths(baseDate, months) };

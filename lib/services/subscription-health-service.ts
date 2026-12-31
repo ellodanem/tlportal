@@ -11,6 +11,7 @@ import {
   effectiveMonthlyRecurringXcd,
 } from "@/lib/domain/subscription-mrr";
 import { round2 } from "@/lib/domain/native-billing";
+import { SUPPORTED_SUBSCRIPTION_INTERVAL_MONTHS } from "@/lib/domain/canonical-subscription";
 import { prisma } from "@/lib/db";
 import { getDefaultMonthlyRateXcd } from "@/lib/stripe/checkout-pricing";
 import { isStripeBillingEnabled } from "@/lib/stripe/config";
@@ -302,7 +303,7 @@ export async function getSubscriptionHealthReport() {
     }
   }
 
-  const planMix: SubscriptionHealthPlanMixRow[] = [1, 3, 4, 6, 12].map((months) => ({
+  const planMix: SubscriptionHealthPlanMixRow[] = SUPPORTED_SUBSCRIPTION_INTERVAL_MONTHS.map((months) => ({
     planTermMonths: months,
     label: months === 1 ? "1 mo" : `${months} mo`,
     count: planMixMap.get(months) ?? 0,
